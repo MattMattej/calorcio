@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowRight, FileDown, FileUp, ListChecks } from "lucide-react";
+import { ArrowRight, FileDown, FileUp } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { EstadoBadge } from "@/components/Estado";
@@ -15,9 +15,8 @@ import { money, num, relativa } from "@/lib/util";
 export default function Inicio() {
   const router = useRouter();
   const hidratado = useHydrated();
-  const { cotizaciones, ajustes, pendientes, nuevaCotizacion } = useStore();
+  const { cotizaciones, ajustes, nuevaCotizacion } = useStore();
   const actual = cotizaciones[0];
-  const pendAbiertos = pendientes.filter((p) => !p.hecho).length;
 
   const nueva = () => {
     if (actual && !confirmar("Empezar una nueva reemplaza la cotización actual. ¿Seguir?")) return;
@@ -78,12 +77,6 @@ export default function Inicio() {
         </button>
       )}
 
-      {pendAbiertos > 0 && (
-        <Link href="/pendientes" className="mt-4 flex items-center gap-2 px-1 text-[13px] text-muted hover:text-ember-700">
-          <ListChecks className="size-4" />
-          Configuración: {pendAbiertos} pendientes (la app usa datos de ejemplo hasta completarlos)
-        </Link>
-      )}
     </div>
   );
 }

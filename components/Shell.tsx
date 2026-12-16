@@ -4,7 +4,6 @@ import {
   Cloud,
   CloudOff,
   FileText,
-  ListChecks,
   LogOut,
   Package,
   RefreshCw,
@@ -14,7 +13,6 @@ import {
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useEffect } from "react";
-import { useStore } from "@/lib/store";
 import { iniciarSync, useSync } from "@/lib/sync";
 import { cx } from "@/lib/util";
 import { Logo } from "./Logo";
@@ -25,7 +23,6 @@ const NAV = [
   { href: "/catalogo", label: "Catálogo y precios", short: "Precios", icon: Package },
   { href: "/directrices", label: "Directrices de cálculo", short: "Cálculo", icon: SlidersHorizontal },
   { href: "/ajustes", label: "Empresa y reporte", short: "Ajustes", icon: Settings2 },
-  { href: "/pendientes", label: "Pendientes", short: "Pendientes", icon: ListChecks },
 ];
 
 function activo(path: string, href: string) {
@@ -54,7 +51,6 @@ function SyncBadge() {
 
 export function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const pendientes = useStore((s) => s.pendientes.filter((p) => !p.hecho).length);
 
   useEffect(() => {
     if (path !== "/login") iniciarSync();
@@ -88,9 +84,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
               >
                 <n.icon className={cx("size-[18px]", on ? "text-ember-500" : "text-muted group-hover:text-ink-soft")} />
                 <span className="flex-1">{n.label}</span>
-                {n.href === "/pendientes" && pendientes > 0 && (
-                  <span className="rounded-full bg-ember-500 px-1.5 py-px text-[11px] font-semibold text-white">{pendientes}</span>
-                )}
               </Link>
             );
           })}
@@ -122,7 +115,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           path.startsWith("/cotizaciones/") && "hidden",
         )}
       >
-        <div className="grid grid-cols-5">
+        <div className="grid grid-cols-4">
           {NAV.map((n) => {
             const on = activo(path, n.href);
             return (
@@ -137,11 +130,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
                 {on && <span className="absolute top-0 h-0.5 w-8 rounded-full bg-ember-500" />}
                 <span className="relative">
                   <n.icon className="size-[22px]" strokeWidth={on ? 2.2 : 1.8} />
-                  {n.href === "/pendientes" && pendientes > 0 && (
-                    <span className="absolute -top-1 -right-2 rounded-full bg-ember-500 px-1 text-[9px] font-bold text-white">
-                      {pendientes}
-                    </span>
-                  )}
                 </span>
                 {n.short}
               </Link>
