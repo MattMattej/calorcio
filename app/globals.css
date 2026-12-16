@@ -1,0 +1,111 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-bricolage), var(--font-inter), ui-sans-serif, sans-serif;
+
+  --color-cream: #fbf7f2;
+  --color-sand: #f4ece3;
+  --color-line: #ebe1d6;
+  --color-ink: #2a1f1a;
+  --color-ink-soft: #5c4d44;
+  --color-muted: #8a7a70;
+
+  --color-ember-50: #fff4ee;
+  --color-ember-100: #fde6da;
+  --color-ember-200: #fbc9b1;
+  --color-ember-300: #f6a17e;
+  --color-ember-400: #ef7a50;
+  --color-ember-500: #e4572e;
+  --color-ember-600: #cc4320;
+  --color-ember-700: #a8351b;
+  --color-ember-800: #85301d;
+
+  --color-amber-glow: #f2a541;
+  --color-ok: #3f8f5b;
+  --color-ok-soft: #e6f3ea;
+  --color-warn: #b7791f;
+  --color-warn-soft: #fdf3e0;
+  --color-bad: #c2412d;
+  --color-bad-soft: #fbe9e5;
+
+  --shadow-soft: 0 1px 2px rgb(42 31 26 / 0.04), 0 4px 16px -4px rgb(42 31 26 / 0.08);
+  --shadow-lift: 0 2px 4px rgb(42 31 26 / 0.05), 0 12px 32px -8px rgb(42 31 26 / 0.18);
+  --shadow-glow: 0 8px 24px -6px rgb(228 87 46 / 0.45);
+
+  --animate-fade-up: fade-up 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --animate-pop: pop 0.25s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  --animate-shimmer: shimmer 1.6s linear infinite;
+  --animate-flicker: flicker 2.4s ease-in-out infinite;
+
+  @keyframes fade-up {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes pop {
+    from { opacity: 0; transform: scale(0.96); }
+    to { opacity: 1; transform: none; }
+  }
+  @keyframes shimmer {
+    from { background-position: -200% 0; }
+    to { background-position: 200% 0; }
+  }
+  @keyframes flicker {
+    0%, 100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    25% { transform: scale(1.06) rotate(-2deg); }
+    50% { transform: scale(0.97) rotate(1deg); opacity: 0.9; }
+    75% { transform: scale(1.04) rotate(2deg); }
+  }
+}
+
+html {
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  background: var(--color-cream);
+  color: var(--color-ink);
+  font-feature-settings: "cv11", "ss01";
+}
+
+::selection {
+  background: var(--color-ember-200);
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.skeleton {
+  background: linear-gradient(90deg, var(--color-sand) 25%, #fff 50%, var(--color-sand) 75%);
+  background-size: 200% 100%;
+  animation: var(--animate-shimmer);
+}
+
+.warm-gradient {
+  background:
+    radial-gradient(120% 140% at 0% 0%, #fff1e6 0%, transparent 55%),
+    radial-gradient(90% 120% at 100% 100%, #ffe1cf 0%, transparent 60%),
+    #fff8f2;
+}
+
+.ember-gradient {
+  background: linear-gradient(135deg, var(--color-ember-400) 0%, var(--color-ember-500) 45%, var(--color-ember-600) 100%);
+}
+
+/* Inputs numéricos sin flechas */
+input[type="number"]::-webkit-inner-spin-button,
+input[type="number"]::-webkit-outer-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+/* Scroll horizontal prolijo */
+.scroll-x {
+  overflow-x: auto;
+  scrollbar-width: thin;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom);
+}
