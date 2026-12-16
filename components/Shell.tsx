@@ -1,7 +1,6 @@
 "use client";
 
 import {
-  BookOpenCheck,
   Cloud,
   CloudOff,
   FileText,
@@ -22,7 +21,7 @@ import { Logo } from "./Logo";
 import { Toaster } from "./ui";
 
 const NAV = [
-  { href: "/", label: "Cotizaciones", short: "Cotizar", icon: FileText },
+  { href: "/", label: "Cotizador", short: "Cotizar", icon: FileText },
   { href: "/catalogo", label: "Catálogo y precios", short: "Precios", icon: Package },
   { href: "/directrices", label: "Directrices de cálculo", short: "Cálculo", icon: SlidersHorizontal },
   { href: "/ajustes", label: "Empresa y reporte", short: "Ajustes", icon: Settings2 },
@@ -97,12 +96,6 @@ export function Shell({ children }: { children: React.ReactNode }) {
           })}
         </nav>
         <div className="mt-auto space-y-3 px-2">
-          <div className="rounded-2xl warm-gradient border border-ember-100 p-4">
-            <BookOpenCheck className="size-5 text-ember-500" />
-            <p className="mt-2 text-[13px] leading-snug text-ink-soft">
-              Subí un plano, revisá lo que midió la IA y en minutos tenés la cotización lista para mandar.
-            </p>
-          </div>
           <SyncBadge />
           <button onClick={salir} className="flex items-center gap-2 text-xs text-muted hover:text-ink">
             <LogOut className="size-3.5" /> Cerrar sesión

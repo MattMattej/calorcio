@@ -42,7 +42,10 @@ export default function CotizacionPage() {
   const [progreso, setProgreso] = useState<Progreso | null>(null);
 
   useEffect(() => {
-    if (c && paso == null) setPaso(pasoInicial(c));
+    if (c && paso == null) {
+      const q = Number(new URLSearchParams(window.location.search).get("paso"));
+      setPaso(q >= 1 && q <= 4 && (q <= 2 || c.analisis || c.materiales.length) ? q : pasoInicial(c));
+    }
   }, [c, paso]);
 
   const update = useCallback((p: Partial<Cotizacion>) => actualizar(id, p), [actualizar, id]);
@@ -119,7 +122,7 @@ export default function CotizacionPage() {
       <div className="mb-5 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <Link href="/" className="inline-flex items-center gap-1 text-[13px] font-medium text-muted hover:text-ember-600">
-            <ArrowLeft className="size-3.5" /> Cotizaciones
+            <ArrowLeft className="size-3.5" /> Inicio
           </Link>
           <h1 className="mt-1 truncate font-display text-2xl font-semibold tracking-tight sm:text-[30px]">
             {c.obra || c.cliente || "Nueva cotización"}

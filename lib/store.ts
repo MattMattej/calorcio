@@ -106,7 +106,7 @@ export const useStore = create<Store>()(
           aplicarIva: true,
           notas: "",
         };
-        set({ cotizaciones: [c, ...get().cotizaciones], contador, updatedAt: Date.now() });
+        set({ cotizaciones: [c], contador, updatedAt: Date.now() });
         return id;
       },
 

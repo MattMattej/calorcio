@@ -8,3 +8,6 @@ next-env.d.ts
 .env*.local
 public/pdf.worker.min.mjs
 .DS_Store
+
+.vercel
+.env*
