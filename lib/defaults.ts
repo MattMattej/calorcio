@@ -1,14 +1,20 @@
 import type {
   Ajustes,
   CatalogItem,
+  Condicion,
+  ConfigInstalacion,
   Distribuidor,
+  GrupoPresupuesto,
   ParametrosCalculo,
   Pendiente,
   Regla,
+  BaseRegla,
+  TipoEquipo,
 } from "./types";
 
-// IMPORTANTE: todo lo de este archivo son valores DE EJEMPLO para que la app funcione
-// de punta a punta. Hay que reemplazarlos por los datos reales (ver "Pendientes").
+// IMPORTANTE: los precios y datos técnicos de los productos son DE EJEMPLO.
+// Los criterios de cálculo (parámetros) salen del procedimiento de trabajo.
+// Reemplazar productos, precios, potencias y W por sección por los reales.
 
 const hoy = new Date().toISOString();
 
@@ -22,17 +28,20 @@ function item(
   sku: string,
   nombre: string,
   categoria: string,
+  grupo: GrupoPresupuesto,
   unidadBase: string,
   unidadVenta: string,
   contenido: number,
   a: number,
   b: number,
+  tecnico: Partial<Pick<CatalogItem, "tipoEquipo" | "potenciaKw" | "wPorSeccion" | "alturaCm" | "litros" | "notas">> = {},
 ): CatalogItem {
   return {
     id,
     sku,
     nombre,
     categoria,
+    grupo,
     unidadBase,
     unidadVenta,
     contenido,
@@ -41,43 +50,138 @@ function item(
     precioManual: null,
     descuento: 0,
     actualizado: hoy,
+    ...tecnico,
   };
 }
 
+const eq = (tipoEquipo: TipoEquipo, extra: Partial<CatalogItem>) => ({ tipoEquipo, ...extra });
+
 export const CATALOGO: CatalogItem[] = [
-  item("caño-pert-16", "PERT-16", "Caño PE-RT 16 mm con barrera de oxígeno", "Cañería", "m", "rollo 200 m", 200, 260000, 248000),
-  item("aislante-eps", "EPS-20", "Placa aislante EPS 20 kg/m³ · 1 m²", "Aislación", "m²", "placa", 1, 5200, 5400),
-  item("film-200", "FILM-200", "Film de polietileno 200 µ", "Aislación", "m²", "rollo 100 m²", 100, 68000, 71000),
-  item("zocalo-perimetral", "ZOC-PER", "Banda perimetral de dilatación", "Aislación", "m", "rollo 50 m", 50, 32000, 30500),
-  item("malla-sima", "MALLA-15", "Malla sima 15×15 · 4,2 mm", "Estructura", "m²", "panel 12 m²", 12, 38000, 39500),
-  item("grampa", "GRAMPA", "Grampas de fijación para caño", "Fijación", "u", "bolsa 100 u", 100, 9500, 9900),
-  item("colector-acero", "COL-INOX", "Colector inox con caudalímetros (por salida)", "Distribución", "u", "salida", 1, 42000, 44000),
-  item("gabinete-colector", "GAB-COL", "Gabinete para colector", "Distribución", "u", "u", 1, 85000, 82000),
-  item("cabezal-electro", "CAB-ET", "Cabezal electrotérmico", "Control", "u", "u", 1, 36000, 34500),
-  item("termostato", "TERM-AMB", "Termostato de ambiente programable", "Control", "u", "u", 1, 78000, 81000),
-  item("caldera", "CALD-24", "Caldera mural doble servicio 24.000 kcal/h", "Generación", "u", "u", 1, 1450000, 1490000),
-  item("aditivo", "ADIT-PL", "Aditivo fluidificante para carpeta", "Carpeta", "m²", "bidón (40 m²)", 40, 21000, 22500),
+  // --- Losa radiante ---
+  item("caño-pert-16", "PERT-16", "Caño PE-RT 16 mm con barrera de oxígeno", "Losa radiante", "sistema", "m", "rollo 200 m", 200, 260000, 248000),
+  item("aislante-eps", "EPS-20", "Placa aislante EPS 20 kg/m³ · 1 m²", "Losa radiante", "sistema", "m²", "placa", 1, 5200, 5400),
+  item("film-200", "FILM-200", "Film de polietileno 200 µ", "Losa radiante", "sistema", "m²", "rollo 100 m²", 100, 68000, 71000),
+  item("zocalo-perimetral", "ZOC-PER", "Banda perimetral de dilatación", "Losa radiante", "sistema", "m", "rollo 50 m", 50, 32000, 30500),
+  item("malla-sima", "MALLA-15", "Malla sima 15×15 · 4,2 mm", "Losa radiante", "sistema", "m²", "panel 12 m²", 12, 38000, 39500),
+  item("grampa", "GRAMPA", "Grampas de fijación para caño", "Losa radiante", "sistema", "u", "bolsa 100 u", 100, 9500, 9900),
+  item("colector-salida", "COL-INOX", "Colector inox con caudalímetros (por salida)", "Colectores", "sistema", "u", "salida", 1, 42000, 44000),
+  item("kit-colector", "COL-KIT", "Kit de colector: válvulas de corte, purgador y termómetros", "Colectores", "sistema", "u", "kit", 1, 95000, 98000),
+  item("gabinete-colector", "GAB-COL", "Gabinete para colector (prof. 12–18 cm)", "Colectores", "sistema", "u", "u", 1, 85000, 82000),
+  item("actuador", "ACT-ET", "Actuador electrotérmico para colector", "Regulación", "sistema", "u", "u", 1, 36000, 34500),
+  item("centralita", "CENT-8", "Centralita de control (hasta 8 zonas)", "Regulación", "sistema", "u", "u", 1, 160000, 155000),
+  item("termostato", "TERM-AMB", "Termostato de ambiente programable", "Regulación", "sistema", "u", "u", 1, 78000, 81000),
+
+  // --- Radiadores ---
+  item("rad-350", "RAD-350", "Radiador de aluminio 350 mm (por sección)", "Radiadores", "sistema", "sección", "sección", 1, 14500, 15200, eq("radiador", { alturaCm: 35, wPorSeccion: 90 })),
+  item("rad-500", "RAD-500", "Radiador de aluminio 500 mm (por sección)", "Radiadores", "sistema", "sección", "sección", 1, 17000, 17800, eq("radiador", { alturaCm: 50, wPorSeccion: 125 })),
+  item("rad-600", "RAD-600", "Radiador de aluminio 600 mm (por sección)", "Radiadores", "sistema", "sección", "sección", 1, 19500, 20100, eq("radiador", { alturaCm: 60, wPorSeccion: 145 })),
+  item("rad-700", "RAD-700", "Radiador de aluminio 700 mm (por sección)", "Radiadores", "sistema", "sección", "sección", 1, 22000, 22900, eq("radiador", { alturaCm: 70, wPorSeccion: 165 })),
+  item("valvula-rad", "VAL-RAD", "Válvula de alimentación para radiador", "Radiadores", "sistema", "u", "u", 1, 18000, 17500),
+  item("detentor", "DET-RAD", "Detentor", "Radiadores", "sistema", "u", "u", 1, 15000, 15500),
+  item("mensula", "MEN-RAD", "Ménsula de fijación", "Radiadores", "sistema", "u", "u", 1, 3500, 3700),
+  item("purgador-rad", "PUR-RAD", "Kit purgador y tapones para radiador", "Radiadores", "sistema", "u", "kit", 1, 9000, 9400),
+  item("multicapa-20", "MC-20", "Caño multicapa 20 mm", "Cañería", "sistema", "m", "rollo 100 m", 100, 180000, 176000),
+  item("acc-multicapa", "MC-ACC", "Accesorios multicapa (codos, tes, uniones)", "Cañería", "sistema", "u", "u", 1, 6500, 6800),
+  item("colector-rad", "COL-RAD", "Colector para radiadores (por salida)", "Colectores", "sistema", "u", "salida", 1, 28000, 29500),
+
+  // --- Generadores (el sistema elige según la potencia) ---
+  item("bdc-6", "BDC-6", "Bomba de calor aire-agua 6 kW", "Bombas de calor", "generador", "u", "u", 1, 4200000, 4350000, eq("bomba", { potenciaKw: 6 })),
+  item("bdc-9", "BDC-9", "Bomba de calor aire-agua 9 kW", "Bombas de calor", "generador", "u", "u", 1, 5300000, 5450000, eq("bomba", { potenciaKw: 9 })),
+  item("bdc-12", "BDC-12", "Bomba de calor aire-agua 12 kW", "Bombas de calor", "generador", "u", "u", 1, 6600000, 6750000, eq("bomba", { potenciaKw: 12 })),
+  item("bdc-16", "BDC-16", "Bomba de calor aire-agua 16 kW", "Bombas de calor", "generador", "u", "u", 1, 8100000, 8300000, eq("bomba", { potenciaKw: 16 })),
+  item("cald-24", "CALD-C24", "Caldera de condensación 24 kW (solo calefacción)", "Calderas", "generador", "u", "u", 1, 1900000, 1950000, eq("caldera", { potenciaKw: 24 })),
+  item("cald-35", "CALD-C35", "Caldera de condensación 35 kW (solo calefacción)", "Calderas", "generador", "u", "u", 1, 2600000, 2650000, eq("caldera", { potenciaKw: 35 })),
+  item("cald-mix-24", "CALD-M24", "Caldera mixta de condensación 24 kW (calefacción + ACS)", "Calderas", "generador", "u", "u", 1, 2150000, 2200000, eq("caldera-mixta", { potenciaKw: 24 })),
+  item("cald-mix-35", "CALD-M35", "Caldera mixta de condensación 35 kW (calefacción + ACS)", "Calderas", "generador", "u", "u", 1, 2900000, 2950000, eq("caldera-mixta", { potenciaKw: 35 })),
+
+  // --- Agua caliente sanitaria ---
+  item("acu-150", "ACU-150", "Acumulador de ACS 150 L para bomba de calor", "ACS", "acs", "u", "u", 1, 1250000, 1290000, eq("acumulador", { litros: 150 })),
+  item("acu-200", "ACU-200", "Acumulador de ACS 200 L para bomba de calor", "ACS", "acs", "u", "u", 1, 1480000, 1520000, eq("acumulador", { litros: 200 })),
+  item("acu-300", "ACU-300", "Acumulador de ACS 300 L para bomba de calor", "ACS", "acs", "u", "u", 1, 1890000, 1940000, eq("acumulador", { litros: 300 })),
+  item("valvula-3v", "V3V-ACS", "Válvula de 3 vías para ACS", "ACS", "acs", "u", "u", 1, 120000, 118000),
+  item("mezcladora", "MEZ-TERM", "Válvula mezcladora termostática", "ACS", "acs", "u", "u", 1, 85000, 87000),
+
+  // --- Complementarios de la instalación ---
+  item("vaso-exp", "VASO-18", "Vaso de expansión 18 L", "Hidráulica", "complementarios", "u", "u", 1, 70000, 72000),
+  item("valv-seg", "VSEG-3", "Válvula de seguridad 3 bar", "Hidráulica", "complementarios", "u", "u", 1, 22000, 21500),
+  item("filtro-sep", "FILT-MAG", "Filtro separador de impurezas magnético", "Hidráulica", "complementarios", "u", "u", 1, 98000, 101000),
+  item("purgador-auto", "PUR-AUT", "Purgador automático de aire", "Hidráulica", "complementarios", "u", "u", 1, 14000, 14500),
+  item("llenado", "LLEN-KIT", "Kit de llenado y vaciado", "Hidráulica", "complementarios", "u", "kit", 1, 45000, 46500),
+  item("valv-corte", "VCORTE", "Válvula de corte esférica", "Hidráulica", "complementarios", "u", "u", 1, 12000, 12500),
+  item("circuladora", "CIRC-25", "Bomba circuladora electrónica", "Hidráulica", "complementarios", "u", "u", 1, 260000, 255000),
 ];
 
 export const PARAMETROS: ParametrosCalculo = {
-  m2PorCircuito: 15,
+  largoObjetivo: 90,
+  largoMaximo: 100,
+  distanciaColectorDefault: 6,
   salidasPorColector: 12,
-  pasoCm: 20,
+  maxSecciones: 12,
+  factorRamificado: 0.6,
+  litrosPorPersona: 50,
+  margenGenerador: 0,
 };
 
+export const CONFIG_DEFAULT: ConfigInstalacion = {
+  sistema: "losa",
+  separacionCm: 20,
+  demandaWm2: 100,
+  control: "planta",
+  modeloRadiador: "rad-600",
+  distribucion: "colector",
+  generador: "bomba",
+  generadorElegido: "",
+  acs: false,
+  acsPersonas: 4,
+};
+
+let r = 0;
+const regla = (
+  nombre: string,
+  itemId: string,
+  base: BaseRegla,
+  factor: number,
+  desperdicio: number,
+  cuando: Condicion,
+  nota?: string,
+  activa = true,
+): Regla => ({ id: `r${++r}`, nombre, itemId, base, factor, desperdicio, activa, cuando, nota });
+
 export const REGLAS: Regla[] = [
-  { id: "r-caño", nombre: "Caño por m² (paso 20 cm)", itemId: "caño-pert-16", base: "m2", factor: 5, desperdicio: 10, activa: true, nota: "Con paso 20 cm ≈ 5 m de caño por m². Más las conexiones al colector." },
-  { id: "r-eps", nombre: "Aislante bajo losa", itemId: "aislante-eps", base: "m2", factor: 1, desperdicio: 5, activa: true },
-  { id: "r-film", nombre: "Film de polietileno", itemId: "film-200", base: "m2", factor: 1.1, desperdicio: 0, activa: true },
-  { id: "r-zocalo", nombre: "Banda perimetral", itemId: "zocalo-perimetral", base: "perimetro", factor: 1, desperdicio: 5, activa: true },
-  { id: "r-malla", nombre: "Malla de refuerzo", itemId: "malla-sima", base: "m2", factor: 1, desperdicio: 10, activa: true },
-  { id: "r-grampa", nombre: "Grampas", itemId: "grampa", base: "m2", factor: 8, desperdicio: 0, activa: true },
-  { id: "r-colector", nombre: "Salidas de colector", itemId: "colector-acero", base: "circuitos", factor: 1, desperdicio: 0, activa: true },
-  { id: "r-gabinete", nombre: "Gabinete por colector", itemId: "gabinete-colector", base: "colectores", factor: 1, desperdicio: 0, activa: true },
-  { id: "r-cabezal", nombre: "Cabezal por circuito", itemId: "cabezal-electro", base: "circuitos", factor: 1, desperdicio: 0, activa: true },
-  { id: "r-termo", nombre: "Termostato por ambiente", itemId: "termostato", base: "ambientes", factor: 1, desperdicio: 0, activa: true },
-  { id: "r-caldera", nombre: "Caldera", itemId: "caldera", base: "fijo", factor: 1, desperdicio: 0, activa: true },
-  { id: "r-aditivo", nombre: "Aditivo para carpeta", itemId: "aditivo", base: "m2", factor: 1, desperdicio: 0, activa: false },
+  // Losa radiante
+  regla("Caño de losa (incluye ida y vuelta al colector)", "caño-pert-16", "metrosCano", 1, 5, "losa", "Los metros salen del cálculo de circuitos: superficie ÷ separación + conexiones al colector."),
+  regla("Aislante bajo losa", "aislante-eps", "m2", 1, 5, "losa"),
+  regla("Film de polietileno", "film-200", "m2", 1.1, 0, "losa"),
+  regla("Banda perimetral", "zocalo-perimetral", "perimetro", 1, 5, "losa"),
+  regla("Malla de refuerzo", "malla-sima", "m2", 1, 10, "losa"),
+  regla("Grampas (1 cada 50 cm de caño)", "grampa", "metrosCano", 2, 0, "losa"),
+  regla("Salidas de colector (1 por circuito)", "colector-salida", "circuitos", 1, 0, "losa"),
+  regla("Kit de colector", "kit-colector", "colectores", 1, 0, "losa"),
+  regla("Gabinete por colector", "gabinete-colector", "colectores", 1, 0, "losa"),
+  regla("Actuador por circuito", "actuador", "circuitos", 1, 0, "losa", "Depende de la configuración de control elegida."),
+  regla("Centralita por colector", "centralita", "colectores", 1, 0, "losa"),
+  // Radiadores
+  regla("Válvula de alimentación por radiador", "valvula-rad", "radiadores", 1, 0, "radiadores", "Manual (más económica). Las termostatizables son una alternativa."),
+  regla("Detentor por radiador", "detentor", "radiadores", 1, 0, "radiadores"),
+  regla("Ménsulas (2 por radiador)", "mensula", "radiadores", 2, 0, "radiadores"),
+  regla("Purgador por radiador", "purgador-rad", "radiadores", 1, 0, "radiadores"),
+  regla("Caño multicapa", "multicapa-20", "metrosMulticapa", 1, 10, "radiadores"),
+  regla("Accesorios multicapa (4 por radiador)", "acc-multicapa", "radiadores", 4, 0, "radiadores"),
+  regla("Salidas de colector (1 por radiador)", "colector-rad", "radiadores", 1, 0, "colector-radiadores"),
+  regla("Gabinete por colector", "gabinete-colector", "colectores", 1, 0, "colector-radiadores"),
+  // Regulación (ambos sistemas)
+  regla("Termostatos", "termostato", "termostatos", 1, 0, "siempre", "Uno por planta o uno por sector, según el control elegido."),
+  // Complementarios
+  regla("Vaso de expansión", "vaso-exp", "fijo", 1, 0, "siempre", "Verificar si el generador ya lo trae incorporado."),
+  regla("Válvula de seguridad", "valv-seg", "fijo", 1, 0, "siempre", "Verificar si el generador ya la trae incorporada."),
+  regla("Filtro separador", "filtro-sep", "fijo", 1, 0, "siempre"),
+  regla("Purgador automático", "purgador-auto", "fijo", 1, 0, "siempre"),
+  regla("Kit de llenado y vaciado", "llenado", "fijo", 1, 0, "siempre"),
+  regla("Válvulas de corte del generador", "valv-corte", "fijo", 2, 0, "siempre"),
+  regla("Bomba circuladora", "circuladora", "fijo", 1, 0, "bomba", "Solo si la bomba de calor no la incluye.", false),
+  // ACS
+  regla("Válvula de 3 vías para ACS", "valvula-3v", "fijo", 1, 0, "acs-bomba"),
+  regla("Mezcladora termostática", "mezcladora", "fijo", 1, 0, "acs"),
 ];
 
 export const AJUSTES: Ajustes = {
@@ -96,47 +200,21 @@ export const AJUSTES: Ajustes = {
   iva: 21,
   validezDias: 15,
   condiciones:
-    "Precios sujetos a variación según lista de proveedores al momento de la compra.\nForma de pago: 50% de anticipo, saldo contra avance de obra.\nNo incluye trabajos de albañilería ni carpeta de cemento salvo indicación expresa.",
-  asuntoMail: "Cotización {{numero}} · {{obra}}",
+    "Precios sujetos a variación según lista de proveedores al momento de la compra.\nForma de pago: 50% de anticipo, saldo contra avance de obra.\nNo incluye trabajos de albañilería ni carpeta de cemento salvo indicación expresa.\nDimensionamiento preliminar: la potencia definitiva se verifica con cálculo de carga térmica.",
+  asuntoMail: "Presupuesto {{numero}} · {{obra}}",
   plantillaMail:
-    "Hola {{cliente}}, ¿cómo estás?\n\nTe envío adjunta la cotización {{numero}} del sistema de calefacción para {{obra}}.\n\nEl total es de {{total}} ({{iva}}). La cotización tiene una validez de {{validez}} días.\n\nCualquier duda, quedo a disposición.\n\nSaludos,\n{{responsable}}\n{{empresa}}",
+    "Hola {{cliente}}, ¿cómo estás?\n\nTe envío adjunto el presupuesto {{numero}} del sistema de calefacción para {{obra}}.\n\nEl total es de {{total}} ({{iva}}). El presupuesto tiene una validez de {{validez}} días.\n\nCualquier duda, quedo a disposición.\n\nSaludos,\n{{responsable}}\n{{empresa}}",
   directricesIA:
-    "Sistema: losa radiante por agua.\n- Calefaccionar todos los ambientes habitables (dormitorios, living, comedor, cocina, baños, pasillos interiores).\n- NO calefaccionar: garage, galerías abiertas, lavadero exterior, placares, escaleras y espacios abiertos, salvo que el plano o las instrucciones digan lo contrario.\n- Descontar de la superficie calefaccionable los muebles fijos de cocina y bajo mesadas si se pueden identificar.\n- Si hay zonas marcadas/sombreadas como 'a cotizar', considerar SOLO esas zonas.\n(Estas directrices son de ejemplo: reemplazar por las reales.)",
+    "Criterios propios que se suman al procedimiento (opcional). Ejemplos:\n- No calefaccionar garage, galerías abiertas, lavadero exterior ni escaleras, salvo indicación.\n- Si hay zonas marcadas o sombreadas como 'a cotizar', considerar SOLO esas zonas.",
   manoObraSugerida: [
     { descripcion: "Instalación de losa radiante", unidad: "m²", precioUnitario: 0 },
-    { descripcion: "Instalación y conexión de caldera", unidad: "gl", precioUnitario: 0 },
-    { descripcion: "Armado de colector y puesta en marcha", unidad: "u", precioUnitario: 0 },
-    { descripcion: "Prueba hidráulica", unidad: "gl", precioUnitario: 0 },
+    { descripcion: "Instalación de radiadores", unidad: "u", precioUnitario: 0 },
+    { descripcion: "Montaje y conexión del equipo generador", unidad: "gl", precioUnitario: 0 },
+    { descripcion: "Conexiones eléctricas y de control", unidad: "gl", precioUnitario: 0 },
+    { descripcion: "Puesta en marcha, pruebas y verificaciones", unidad: "gl", precioUnitario: 0 },
     { descripcion: "Traslados / viáticos", unidad: "gl", precioUnitario: 0 },
   ],
 };
 
-let n = 0;
-const p = (grupo: string, texto: string, detalle?: string): Pendiente => ({
-  id: `p${++n}`,
-  grupo,
-  texto,
-  detalle,
-  hecho: false,
-});
-
-export const PENDIENTES: Pendiente[] = [
-  p("Cálculo", "Directrices de cálculo que usa a mano", "Paso del caño según tipo de ambiente, m² máximos por circuito, largo máximo de circuito, salidas por colector, % de desperdicio, cómo calcula aislante, film, banda, malla, grampas, etc."),
-  p("Cálculo", "Qué ambientes calefacciona y cuáles no", "Baños, cocina (descuenta muebles?), garage, galerías, pasillos, placares. Excepciones típicas."),
-  p("Cálculo", "Cómo elige caldera / generador", "Potencia según m² o kcal/h, marcas y modelos habituales, si a veces usa bomba de calor o termotanque."),
-  p("Cálculo", "2 o 3 planos reales ya cotizados con su cotización final", "Son la mejor manera de calibrar y probar que la IA da lo mismo que él."),
-  p("Planos", "Cómo vienen marcadas las zonas a cotizar en el plano", "Color, sombreado, capa, leyenda, nota escrita. ¿Siempre igual o cambia según el arquitecto?"),
-  p("Planos", "Tipo de PDF habitual", "¿Exportados de CAD (vectoriales, con texto seleccionable) o escaneados? ¿Traen las superficies escritas o hay que medirlas con escala?"),
-  p("Catálogo", "Lista completa de materiales que cotiza", "Nombre, código, unidad de compra (rollo, placa, unidad) y presentación (ej: rollo de 200 m)."),
-  p("Catálogo", "Los 2 distribuidores: nombre y web", "¿Los precios se ven sin usuario? ¿Tienen lista de precios en PDF o Excel que se pueda importar?"),
-  p("Catálogo", "Lista de precios actual de cada distribuidor", "Ideal en Excel/CSV con código y precio."),
-  p("Catálogo", "Cómo maneja descuentos", "Por volumen, por distribuidor, por obra. ¿Porcentaje fijo o negociado cada vez?"),
-  p("Cotización", "Cómo cotiza la mano de obra", "Por m², por día, global. Ítems típicos (instalación, caldera, prueba hidráulica, viáticos)."),
-  p("Cotización", "Condiciones comerciales", "Moneda (ARS o USD), IVA incluido o discriminado, validez, forma de pago, plazos de obra, qué NO incluye."),
-  p("Reporte", "Un ejemplo de la cotización en PDF que manda hoy", "Para copiar el formato: orden de secciones, qué detalla y qué no le muestra al cliente."),
-  p("Reporte", "Logo y datos de la empresa", "Razón social, CUIT, condición IVA, teléfono, mail, dirección."),
-  p("Reporte", "El texto del mail que suele mandar con la cotización", undefined),
-  p("Uso", "Quiénes van a usar la app", "¿Solo él o también un socio/equipo? Para definir contraseña y si sincronizamos entre dispositivos."),
-  p("Técnico", "Cargar variables de entorno en Vercel", "OPENAI_API_KEY, APP_PASSWORD y (opcional) base Upstash Redis para sincronizar celular y compu."),
-  p("Técnico", "Conectar la actualización automática de precios", "Una vez que sepamos qué distribuidores son y cómo publican sus precios."),
-];
+// La lista de pendientes vive en PENDIENTES.md (ya no se muestra en la web).
+export const PENDIENTES: Pendiente[] = [];

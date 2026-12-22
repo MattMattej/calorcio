@@ -55,8 +55,8 @@ export default function Inicio() {
               </Button>
             </Link>
             {actual.materiales.length > 0 && (
-              <Link href={`/cotizaciones/${actual.id}?paso=4`}>
-                <Button icon={<FileDown className="size-4" />}>Ir al reporte</Button>
+              <Link href={`/cotizaciones/${actual.id}?paso=5`}>
+                <Button icon={<FileDown className="size-4" />}>Ir a la revisión</Button>
               </Link>
             )}
             <Button variant="ghost" icon={<FileUp className="size-4" />} onClick={nueva}>

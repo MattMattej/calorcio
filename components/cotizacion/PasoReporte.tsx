@@ -4,6 +4,8 @@ import { CheckCircle2, Copy, Download, FileText, Loader2, Mail, RotateCcw, Share
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, CardHeader, Field, Input, Textarea, toast, Toggle } from "@/components/ui";
 import type { OpcionesReporte } from "@/components/report/QuoteDocument";
+import { Guia, GUIAS } from "@/components/Guia";
+import { Revision } from "./Revision";
 import { calcularTotales } from "@/lib/calc";
 import { useStore } from "@/lib/store";
 import type { Cotizacion } from "@/lib/types";
@@ -15,13 +17,13 @@ async function generarPdf(c: Cotizacion, opciones: OpcionesReporte) {
     import("@react-pdf/renderer"),
     import("@/components/report/QuoteDocument"),
   ]);
-  const { ajustes, parametros } = useStore.getState();
-  return pdf(<QuoteDocument c={c} ajustes={ajustes} parametros={parametros} opciones={opciones} />).toBlob();
+  const { ajustes, parametros, catalogo } = useStore.getState();
+  return pdf(<QuoteDocument c={c} ajustes={ajustes} parametros={parametros} catalogo={catalogo} opciones={opciones} />).toBlob();
 }
 
 export function PasoReporte({ c, update }: { c: Cotizacion; update: (p: Partial<Cotizacion>) => void }) {
   const ajustes = useStore((s) => s.ajustes);
-  const [opciones, setOpciones] = useState<OpcionesReporte>({ detalleAmbientes: true, preciosUnitarios: true });
+  const [opciones, setOpciones] = useState<OpcionesReporte>({ detalleAmbientes: true, preciosUnitarios: true, detalleTecnico: true });
   const [url, setUrl] = useState<string | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [generando, setGenerando] = useState(true);
@@ -111,6 +113,9 @@ export function PasoReporte({ c, update }: { c: Cotizacion; update: (p: Partial<
   };
 
   return (
+    <div className="space-y-5">
+    <Guia g={GUIAS.revision} />
+    <Revision c={c} update={update} />
     <div className="grid gap-5 lg:grid-cols-[1fr_400px] lg:items-start">
       {/* Vista previa */}
       <Card className="overflow-hidden">
@@ -122,6 +127,7 @@ export function PasoReporte({ c, update }: { c: Cotizacion; update: (p: Partial<
         />
         <div className="flex flex-wrap gap-x-6 gap-y-2 px-5 pt-4 sm:px-6">
           <Toggle checked={opciones.detalleAmbientes} onChange={(v) => setOpciones((o) => ({ ...o, detalleAmbientes: v }))} label="Detalle de ambientes" />
+          <Toggle checked={opciones.detalleTecnico} onChange={(v) => setOpciones((o) => ({ ...o, detalleTecnico: v }))} label="Detalle técnico" />
           <Toggle checked={opciones.preciosUnitarios} onChange={(v) => setOpciones((o) => ({ ...o, preciosUnitarios: v }))} label="Precios de cada material" />
         </div>
         <div className="p-4 sm:p-5">
@@ -217,6 +223,7 @@ export function PasoReporte({ c, update }: { c: Cotizacion; update: (p: Partial<
           </div>
         </Card>
       </div>
+    </div>
     </div>
   );
 }

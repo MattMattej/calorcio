@@ -439,3 +439,39 @@ export function Empty({
 export function confirmar(msg: string) {
   return typeof window !== "undefined" ? window.confirm(msg) : false;
 }
+
+// ---------- Segmented ----------
+
+export function Segmented<T extends string | number>({
+  value,
+  onChange,
+  opciones,
+  className,
+}: {
+  value: T;
+  onChange: (v: T) => void;
+  opciones: { value: T; label: ReactNode; sub?: ReactNode }[];
+  className?: string;
+}) {
+  return (
+    <div className={cx("inline-flex w-full gap-1 rounded-xl bg-sand p-1", className)}>
+      {opciones.map((o) => {
+        const on = o.value === value;
+        return (
+          <button
+            key={String(o.value)}
+            type="button"
+            onClick={() => onChange(o.value)}
+            className={cx(
+              "flex-1 rounded-lg px-3 py-2 text-center text-[13.5px] font-medium transition",
+              on ? "bg-white text-ink shadow-soft" : "text-ink-soft hover:text-ink",
+            )}
+          >
+            {o.label}
+            {o.sub && <span className={cx("block text-[11px] font-normal", on ? "text-muted" : "text-muted/80")}>{o.sub}</span>}
+          </button>
+        );
+      })}
+    </div>
+  );
+}

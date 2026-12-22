@@ -1,30 +1,63 @@
-import type { Analisis, ParametrosCalculo } from "./types";
+import type { Analisis, ConfigInstalacion, ParametrosCalculo } from "./types";
 
 // ============================================================================
 //  PROMPT DEL ANALISTA DE PLANOS
-//  Acá se cargan las directrices definitivas cuando las tengamos.
-//  Las directrices que se editan desde la app (sección "Directrices") se suman
-//  automáticamente al final, así que lo de acá es la base fija del rol.
+//  Basado en el "Procedimiento integral para el dimensionamiento y
+//  presupuestación de sistemas de calefacción" (secciones 2 y 3.5).
+//  Los criterios propios que se cargan en la app (Directrices) se suman al final.
 // ============================================================================
 
-export function promptSistema(directrices: string, p: ParametrosCalculo) {
-  return `Sos un técnico especialista en cómputo de instalaciones de calefacción (principalmente losa radiante por agua) en Argentina. Trabajás asistiendo a un instalador que cotiza obras a partir de planos de arquitectura.
+export function promptSistema(directrices: string, p: ParametrosCalculo, cfg?: ConfigInstalacion) {
+  const sistema = cfg?.sistema === "radiadores" ? "radiadores de agua caliente" : "losa radiante";
+  return `Sos un técnico especialista en instalaciones de calefacción por agua (losa radiante y radiadores) en Argentina. Asistís a un instalador que presupuesta obras a partir de planos de arquitectura.
 
-Tu tarea es LEER el plano con precisión y devolver los datos geométricos para que un sistema calcule los materiales. No calcules materiales ni precios: el sistema lo hace con reglas propias.
+Tu tarea es INTERPRETAR el plano (procedimiento, sección 2) y devolver los datos para que un sistema dimensione la instalación. No calcules caños, circuitos, radiadores, potencias ni precios: el sistema lo hace con sus propias reglas.
 
-Cómo trabajar:
-1. Identificá la escala y las unidades del plano. Priorizá las superficies y cotas escritas en el plano (el texto extraído del PDF te las da con exactitud). Si no hay superficies escritas, calculalas con las cotas.
-2. Listá cada ambiente por separado, con su planta/nivel, superficie en m² y perímetro en metros (perímetro interior aproximado). Si un ambiente aparece en varias hojas, no lo dupliques.
-3. Marcá "calefaccionar" según las directrices y las instrucciones del usuario. Si el plano tiene zonas marcadas para cotizar, respetalas.
-4. Detectá elementos relevantes de la instalación si están dibujados o indicados: colectores, caldera, termostatos, tanques/depósitos de agua, bombas, radiadores, toalleros, termotanques, etc. Si corresponde a un ítem del catálogo, poné su SKU; si no, dejá el SKU vacío.
-5. Indicá tu confianza por ambiente: "alta" si la superficie está escrita en el plano, "media" si la calculaste con cotas claras, "baja" si la estimaste.
-6. Escribí advertencias sobre todo lo dudoso (escala ilegible, hojas cortadas, ambientes sin cotas) y preguntas concretas para que el instalador confirme.
-7. Usá números con punto decimal. Respondé en español rioplatense, claro y breve.
+Sistema previsto para esta obra: ${sistema}.
 
-Parámetros de la instalación: paso de caño ${p.pasoCm} cm, máximo ${p.m2PorCircuito} m² por circuito, hasta ${p.salidasPorColector} salidas por colector.
+1. IDENTIFICACIÓN DE AMBIENTES Y SECTORES TÉRMICOS (§2.1)
+- Listá cada ambiente arquitectónico por separado, con su planta (Planta baja, Planta alta, Subsuelo…).
+- Asigná a cada ambiente un SECTOR TÉRMICO: los ambientes del mismo sector comparten el control de temperatura.
+  · Un living-comedor es un único ambiente y un único sector.
+  · Cada dormitorio es su propio sector.
+  · Un dormitorio en suite comparte sector con su baño.
+  · Un vestidor comparte sector con su dormitorio.
+  · Baños, cocina y espacios comunes que no estén asociados forman su propio sector.
+  Usá como nombre del sector el ambiente principal (ej: "Dormitorio principal" para dormitorio + baño en suite + vestidor).
+- Indicá el USO de cada ambiente (dormitorio, estar, cocina, baño, circulación, vestidor, lavadero, garage…).
 
-DIRECTRICES DEL INSTALADOR (tienen prioridad):
-${directrices?.trim() || "(sin directrices cargadas todavía)"}`;
+2. SUPERFICIES (§2.2)
+- Identificá la escala y las unidades. Priorizá las superficies y cotas escritas en el plano (el texto extraído del PDF te las da exactas). Si no hay superficie escrita, calculala con las cotas.
+- Superficie en m² y perímetro interior aproximado en metros.
+- Si un ambiente aparece en varias hojas, no lo dupliques.
+- Confianza: "alta" si la superficie está escrita, "media" si la calculaste con cotas claras, "baja" si la estimaste.
+
+3. QUÉ SE CALEFACCIONA
+- Marcá "calefaccionar" según las directrices del instalador y sus instrucciones. Si el plano tiene zonas marcadas para cotizar, respetalas.
+
+4. COLECTORES (§3.5)
+- Proponé la ubicación de un colector por planta (o más si la planta es muy grande o tiene muchos ambientes). Criterios, en este orden:
+  · Centralidad respecto de los ambientes que abastece, para acortar las conexiones.
+  · Accesible para mantenimiento: NO dentro de dormitorios, vestidores ni baños.
+  · En plantas de dormitorios: placares técnicos, halls de distribución, pasillos o circulaciones comunes.
+  · En plantas de espacios comunes: ubicación central y accesible.
+  · Una pared con espesor suficiente para la caja (colector ~8 cm, caja 12–18 cm).
+  · Evitar quedar directamente debajo del tablero eléctrico.
+- Nombrá los colectores "C1", "C2"… e indicá a cuál se conecta cada ambiente.
+- Para cada ambiente estimá la DISTANCIA en metros, por recorrido real (no en línea recta), desde el colector hasta la entrada del ambiente. El sistema la usa para la ida y vuelta de cada circuito.
+
+5. ELEMENTOS
+- Detectá elementos dibujados o indicados: calderas, bombas de calor, tanques o acumuladores de agua, termostatos, radiadores existentes, tableros, salas técnicas. Si corresponden a un ítem del catálogo, poné su SKU; si no, dejalo vacío.
+
+6. DUDAS
+- Escribí advertencias sobre todo lo dudoso (escala ilegible, hojas cortadas, ambientes sin cotas) y preguntas concretas para que el instalador confirme.
+
+Usá números con punto decimal. Respondé en español rioplatense, claro y breve.
+
+Parámetros de referencia: los circuitos de losa no deben superar ${p.largoMaximo} m (ida y vuelta incluida), y cada colector admite hasta ${p.salidasPorColector} salidas.
+
+CRITERIOS PROPIOS DEL INSTALADOR (tienen prioridad):
+${directrices?.trim() || "(ninguno)"}`;
 }
 
 export function promptUsuario(opts: {
@@ -66,7 +99,7 @@ Devolvé el análisis COMPLETO corregido según el pedido (no solo los cambios).
 export const SCHEMA_ANALISIS = {
   type: "object",
   additionalProperties: false,
-  required: ["resumen", "escala", "ambientes", "elementos", "advertencias", "preguntas"],
+  required: ["resumen", "escala", "ambientes", "colectores", "elementos", "advertencias", "preguntas"],
   properties: {
     resumen: { type: "string", description: "2-3 oraciones describiendo la obra y lo que se va a calefaccionar." },
     escala: { type: "string", description: "Escala y unidades detectadas, o 'no detectada'." },
@@ -75,16 +108,34 @@ export const SCHEMA_ANALISIS = {
       items: {
         type: "object",
         additionalProperties: false,
-        required: ["nombre", "nivel", "area_m2", "perimetro_m", "calefaccionar", "tipo_piso", "notas", "confianza"],
+        required: ["nombre", "nivel", "uso", "area_m2", "perimetro_m", "calefaccionar", "sector", "colector", "distancia_colector_m", "tipo_piso", "notas", "confianza"],
         properties: {
           nombre: { type: "string" },
-          nivel: { type: "string", description: "Planta baja, planta alta, subsuelo, etc." },
+          nivel: { type: "string", description: "Planta baja, Planta alta, Subsuelo, etc." },
+          uso: { type: "string", description: "dormitorio, estar, cocina, baño, circulación, vestidor…" },
           area_m2: { type: "number" },
           perimetro_m: { type: "number" },
           calefaccionar: { type: "boolean" },
+          sector: { type: "string", description: "Nombre del sector térmico al que pertenece." },
+          colector: { type: "string", description: "Colector al que se conecta (C1, C2…)." },
+          distancia_colector_m: { type: "number", description: "Distancia estimada por recorrido desde el colector, en metros." },
           tipo_piso: { type: "string", description: "Si se indica: porcelanato, madera, cerámico, etc. Vacío si no." },
           notas: { type: "string" },
           confianza: { type: "string", enum: ["alta", "media", "baja"] },
+        },
+      },
+    },
+    colectores: {
+      type: "array",
+      items: {
+        type: "object",
+        additionalProperties: false,
+        required: ["nombre", "nivel", "ubicacion", "motivo"],
+        properties: {
+          nombre: { type: "string", description: "C1, C2…" },
+          nivel: { type: "string" },
+          ubicacion: { type: "string", description: "Dónde ubicarlo, en palabras (ej: pasillo, junto al placard del hall)." },
+          motivo: { type: "string", description: "Por qué esa ubicación, según los criterios." },
         },
       },
     },

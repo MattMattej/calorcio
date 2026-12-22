@@ -1,9 +1,10 @@
 "use client";
 
-import { Calculator, HardHat, Package, Plus, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, Calculator, HardHat, Package, Plus, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
+import { Guia, GUIAS } from "@/components/Guia";
 import { useEffect, useMemo, useState } from "react";
 import { Badge, Button, Card, CardHeader, confirmar, Input, Modal, NumberInput, Textarea, toast, Toggle } from "@/components/ui";
-import { ambientesActivos, calcularTotales, generarMateriales, lineaTotal, precioEfectivo } from "@/lib/calc";
+import { ambientesActivos, calcularDiseno, calcularTotales, firmaDiseno, generarMateriales, GRUPO_LABEL, GRUPOS, lineaTotal, precioEfectivo } from "@/lib/calc";
 import { useStore } from "@/lib/store";
 import type { CatalogItem, Cotizacion, LineaManoObra, LineaMaterial } from "@/lib/types";
 import { cx, money, num, uid } from "@/lib/util";
@@ -14,19 +15,22 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
   const mon = ajustes.moneda;
 
   // La primera vez que se entra con un análisis, se generan los materiales.
+  const firma = useMemo(() => firmaDiseno(calcularDiseno(c, parametros, catalogo)), [c, parametros, catalogo]);
+  const generar = () => ({ materiales: generarMateriales(c, reglas, catalogo, parametros), firma, estado: "cotizada" as const });
+
+  // La primera vez que se entra con un diseño, se generan los materiales.
   useEffect(() => {
-    if (c.analisis && c.materiales.length === 0 && c.estado === "analizada") {
-      update({ materiales: generarMateriales(c.analisis, reglas, catalogo, parametros), estado: "cotizada" });
-    }
+    if (c.analisis && c.materiales.length === 0) update(generar());
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  const desactualizado = c.materiales.length > 0 && !!c.firma && c.firma !== firma;
 
   const t = useMemo(() => calcularTotales(c, ajustes.iva), [c, ajustes.iva]);
   const m2 = ambientesActivos(c.analisis?.ambientes ?? []).reduce((s, a) => s + a.area, 0);
 
   const recalcular = () => {
     if (c.materiales.length && !confirmar("Se van a recalcular los materiales con las reglas actuales y se pierden los cambios hechos a mano en esta lista. ¿Seguir?")) return;
-    update({ materiales: generarMateriales(c.analisis, reglas, catalogo, parametros), estado: "cotizada" });
+    update(generar());
     toast("Materiales recalculados");
   };
 
@@ -40,6 +44,7 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
       ? {
           id: uid(),
           itemId: it.id,
+          grupo: it.grupo ?? "sistema",
           descripcion: it.nombre,
           unidad: it.unidadVenta,
           detalle: "Agregado a mano",
@@ -48,7 +53,7 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
           descuento: 0,
           origen: "manual",
         }
-      : { id: uid(), itemId: null, descripcion: "", unidad: "u", detalle: "", cantidad: 1, precioUnitario: 0, descuento: 0, origen: "manual" };
+      : { id: uid(), itemId: null, grupo: "complementarios", descripcion: "", unidad: "u", detalle: "", cantidad: 1, precioUnitario: 0, descuento: 0, origen: "manual" };
     update({ materiales: [...c.materiales, l] });
     setAgregar(false);
   };
@@ -71,14 +76,26 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_340px] lg:items-start">
+      <div className="lg:col-span-2">
+        <Guia g={GUIAS.presupuesto} />
+      </div>
       <div className="min-w-0 space-y-5">
         {/* Materiales */}
         <Card>
           <CardHeader
             icon={<Package className="size-[18px]" />}
             title="Materiales"
-            subtitle="Calculados con tus reglas y los precios del catálogo. Podés tocar cantidades, precios y descuentos solo para esta obra."
+            subtitle="Salen del diseño, las reglas y los precios del catálogo. Podés tocar cantidades, precios y descuentos solo para esta obra."
           />
+          {desactualizado && (
+            <div className="mx-5 mt-4 flex flex-col gap-2 rounded-2xl bg-warn-soft p-3.5 text-sm sm:mx-6 sm:flex-row sm:items-center">
+              <AlertTriangle className="size-4 shrink-0 text-warn" />
+              <span className="flex-1 text-ink-soft">El diseño cambió desde que se generaron estos materiales.</span>
+              <Button size="sm" variant="secondary" icon={<Calculator className="size-4" />} onClick={() => update(generar())}>
+                Recalcular
+              </Button>
+            </div>
+          )}
           <div className="flex flex-wrap gap-2 px-5 pt-4 sm:px-6">
             <Button size="sm" variant="secondary" icon={<Calculator className="size-4" />} onClick={recalcular} disabled={!c.analisis}>
               Recalcular
@@ -93,9 +110,19 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
                 {c.analisis ? "No hay materiales. Tocá “Recalcular” o agregá ítems." : "Analizá el plano primero, o agregá ítems a mano."}
               </p>
             ) : (
-              <div className="divide-y divide-line/70">
-                {c.materiales.map((l) => (
-                  <LineaMat key={l.id} l={l} mon={mon} catalogo={catalogo} onChange={(p) => setMat(l.id, p)} onDelete={() => update({ materiales: c.materiales.filter((x) => x.id !== l.id) })} />
+              <div className="space-y-5">
+                {GRUPOS.filter((g) => c.materiales.some((l) => l.grupo === g)).map((g) => (
+                  <section key={g}>
+                    <div className="flex items-center justify-between rounded-xl bg-cream px-3 py-2">
+                      <h4 className="text-[13px] font-semibold text-ink">{GRUPO_LABEL[g]}</h4>
+                      <span className="num text-[13px] font-semibold text-ink-soft">{money(t.porGrupo[g], mon)}</span>
+                    </div>
+                    <div className="divide-y divide-line/70">
+                      {c.materiales.filter((l) => l.grupo === g).map((l) => (
+                        <LineaMat key={l.id} l={l} mon={mon} catalogo={catalogo} onChange={(p) => setMat(l.id, p)} onDelete={() => update({ materiales: c.materiales.filter((x) => x.id !== l.id) })} />
+                      ))}
+                    </div>
+                  </section>
                 ))}
               </div>
             )}
@@ -110,7 +137,7 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
         <Card>
           <CardHeader
             icon={<HardHat className="size-[18px]" />}
-            title="Mano de obra y otros"
+            title="Mano de obra y servicios (§8.5)"
             subtitle="Cargá los valores a mano. Los ítems sugeridos se configuran en Ajustes."
             action={
               <Button size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={() => agregarMo()}>
@@ -170,8 +197,10 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
             </div>
           </div>
           <div className="space-y-2.5 px-5 py-5 text-sm sm:px-6">
-            <Row k="Materiales" v={money(t.materiales, mon)} />
-            <Row k="Mano de obra" v={money(t.manoObra, mon)} />
+            {GRUPOS.filter((g) => t.porGrupo[g] > 0).map((g) => (
+              <Row key={g} k={GRUPO_LABEL[g]} v={money(t.porGrupo[g], mon)} />
+            ))}
+            <Row k="Mano de obra y servicios" v={money(t.manoObra, mon)} />
             <div className="flex items-center justify-between gap-3 pt-1">
               <span className="text-ink-soft">Descuento general</span>
               <NumberInput value={c.descuentoGlobal} min={0} onChange={(n) => update({ descuentoGlobal: Math.min(100, n) })} suffix="%" className="w-24 [&_input]:h-9" />
@@ -225,6 +254,7 @@ function LineaMat({
         {l.itemId ? (
           <div className="flex flex-wrap items-center gap-1.5">
             <span className="text-[14px] font-medium text-ink">{l.descripcion}</span>
+            {l.origen === "equipo" && <Badge tone="ok">Elegido por cálculo</Badge>}
             {l.origen === "ia" && (
               <Badge tone="ember">
                 <Sparkles className="size-3" /> IA

@@ -1,20 +1,25 @@
 # Calorcio 🔥
 
-Cotizador de sistemas de calefacción (losa radiante): se sube el plano en PDF, la IA mide los ambientes, un motor de reglas calcula los materiales con los precios del catálogo, y sale el reporte en PDF listo para mandar por mail.
+Cotizador de sistemas de calefacción (losa radiante o radiadores, con bomba de calor o caldera, y ACS opcional). Se sube el plano en PDF, la IA identifica los ambientes y sectores, el sistema dimensiona la instalación siguiendo el **procedimiento de trabajo** (`content/procedimiento.md`, visible en la app como **Procedimiento**), arma el presupuesto con los precios del catálogo y genera el PDF y el mail.
 
-## Cómo funciona
+## Cómo funciona: 5 pasos, cada uno con su guía "Cómo se hace"
 
-1. **Plano**: se sube el PDF. Se procesa en el navegador con pdf.js, que genera las miniaturas, saca el texto de cotas y superficies, y arma imágenes de las hojas elegidas.
-2. **Ambientes**: cada hoja se sube a OpenAI (`/api/upload`, una por request, para no pasar el límite de 4,5 MB de Vercel). `gpt-5.5` devuelve un JSON estructurado (`/api/analyze`) con ambientes, m², perímetros, elementos detectados, advertencias y preguntas. Todo es editable, y se le pueden pedir correcciones a la IA.
-3. **Cotización**: los materiales **no los calcula la IA**. Los calcula `lib/calc.ts` con las reglas editables (en la sección Directrices) y los precios del catálogo. Después se ajustan cantidades, precios y descuentos de esa obra, y se carga la mano de obra.
-4. **Reporte**: el PDF se genera con `@react-pdf/renderer` en el navegador, junto con el mail armado desde una plantilla. En el celular se puede compartir directo a WhatsApp o Gmail.
+1. **Plano**: se sube el PDF. pdf.js genera las miniaturas, saca el texto y arma imágenes de las hojas elegidas.
+2. **Ambientes** (§2): cada hoja se sube a OpenAI (`/api/upload`). `gpt-5.5` devuelve ambientes, m², perímetro, uso, sector térmico, colector y distancia estimada, más colectores propuestos con su ubicación (§3.5). Todo es editable.
+3. **Diseño** (§3–§6): `lib/calc.ts` → `calcularDiseno` calcula circuitos de losa (caño = superficie ÷ separación + ida y vuelta, 80–100 m por circuito) o radiadores (secciones = potencia ÷ W por sección, divididos si pasan de 12), colectores, termostatos, potencia y el generador y acumulador más chicos que alcanzan.
+4. **Presupuesto** (§7–§8): `generarMateriales` aplica las reglas (con su condición: solo losa, solo radiadores, etc.) y suma los equipos elegidos. Se agrupa por categoría: sistema, generador, ACS, complementarios, mano de obra y servicios.
+5. **Revisión** (§9–§10): checklist de los puntos de verificación (los automáticos se tildan solos), PDF del presupuesto con resumen técnico, y mail.
+
+La IA solo lee el plano; las cantidades las calcula código determinístico y cada línea explica su cuenta.
 
 ## Dónde se carga cada cosa cuando tengamos la info real
 
 | Qué | Dónde |
 |---|---|
 | Directrices de cálculo (reglas, parámetros) | En la app: **Directrices**. Valores iniciales en `lib/defaults.ts` |
-| Instrucciones para la IA | En la app: **Directrices → Instrucciones para la IA**. Prompt base fijo en `lib/prompt.ts` |
+| Procedimiento (manual) | `content/procedimiento.md` |
+| Criterios propios para la IA | En la app: **Directrices → Criterios propios**. Prompt base (procedimiento §2 y §3.5) en `lib/prompt.ts` |
+| Datos técnicos de equipos (W por sección, kW, litros) | En la app: **Catálogo → editar ítem → Tipo de equipo** |
 | Catálogo y precios | En la app: **Catálogo** (se puede importar desde Excel). Valores iniciales en `lib/defaults.ts` |
 | Actualización automática desde las webs | `app/api/prices/sync/route.ts`: un adaptador por distribuidor |
 | Formato del PDF | `components/report/QuoteDocument.tsx` |

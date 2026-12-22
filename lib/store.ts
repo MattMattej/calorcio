@@ -3,9 +3,11 @@
 import { useEffect, useState } from "react";
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import { normalizarCotizacion } from "./calc";
 import {
   AJUSTES,
   CATALOGO,
+  CONFIG_DEFAULT,
   DISTRIBUIDORES,
   PARAMETROS,
   PENDIENTES,
@@ -80,7 +82,7 @@ export const useStore = create<Store>()(
 
       set: (patch) => set({ ...patch, updatedAt: Date.now() }),
 
-      reemplazar: (d) => set({ ...d }),
+      reemplazar: (d) => set({ ...d, cotizaciones: (d.cotizaciones ?? []).map(normalizarCotizacion) }),
 
       nuevaCotizacion: () => {
         const contador = get().contador + 1;
@@ -99,7 +101,10 @@ export const useStore = create<Store>()(
           direccion: "",
           archivo: null,
           instrucciones: "",
+          config: { ...CONFIG_DEFAULT },
           analisis: null,
+          ubicaciones: {},
+          revision: {},
           materiales: [],
           manoObra: [],
           descuentoGlobal: 0,
@@ -155,7 +160,24 @@ export const useStore = create<Store>()(
     }),
     {
       name: "calorcio-v1",
-      version: 1,
+      version: 2,
+      // v2: procedimiento integral (losa o radiadores, generador, ACS). El catálogo, las reglas
+      // y los parámetros de ejemplo se reemplazan; empresa, ajustes y la cotización se conservan.
+      migrate: (viejo, version) => {
+        const d = viejo as Datos;
+        if (version < 2) {
+          const n = datosIniciales();
+          return {
+            ...d,
+            catalogo: n.catalogo,
+            reglas: n.reglas,
+            parametros: n.parametros,
+            ajustes: { ...n.ajustes, ...d.ajustes, directricesIA: n.ajustes.directricesIA, manoObraSugerida: n.ajustes.manoObraSugerida },
+            cotizaciones: (d.cotizaciones ?? []).map((c) => ({ ...normalizarCotizacion(c), materiales: [] })),
+          } as Datos;
+        }
+        return d;
+      },
       partialize: (s) => extraerDatos(s),
     },
   ),

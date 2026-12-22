@@ -1,15 +1,17 @@
 import { Document, Page, StyleSheet, Text, View } from "@react-pdf/renderer";
-import { ambientesActivos, calcularMetricas, calcularTotales, lineaTotal } from "@/lib/calc";
-import type { Ajustes, Cotizacion, ParametrosCalculo } from "@/lib/types";
+import { calcularDiseno, calcularTotales, GRUPO_LABEL, GRUPOS, lineaTotal } from "@/lib/calc";
+import type { Ajustes, CatalogItem, Cotizacion, ParametrosCalculo } from "@/lib/types";
 
 // ============================================================================
-//  FORMATO DEL REPORTE PDF
-//  Cuando tengamos el modelo de cotización que usa hoy, se ajusta acá.
+//  FORMATO DEL PRESUPUESTO PDF (procedimiento §8 y §10)
+//  Cuando tengamos el modelo que se usa hoy, se ajusta acá.
+//  Ojo: la fuente Helvetica no tiene flechas ni algunos símbolos (→, ≈, ÷).
 // ============================================================================
 
 export interface OpcionesReporte {
   detalleAmbientes: boolean;
   preciosUnitarios: boolean;
+  detalleTecnico: boolean;
 }
 
 const EMBER = "#e4572e";
@@ -33,20 +35,23 @@ const s = StyleSheet.create({
   label: { fontSize: 7.5, color: MUTED, textTransform: "uppercase", letterSpacing: 0.6, marginBottom: 3 },
   value: { fontSize: 10, lineHeight: 1.4 },
   h2: { fontSize: 11, fontFamily: "Helvetica-Bold", marginTop: 20, marginBottom: 6 },
+  h3: { fontSize: 9.5, fontFamily: "Helvetica-Bold", marginTop: 10, marginBottom: 4, color: EMBER },
   kpis: { flexDirection: "row", gap: 8, marginTop: 4 },
   kpi: { flex: 1, borderWidth: 1, borderColor: LINE, borderRadius: 6, padding: 8 },
-  kpiV: { fontSize: 13, fontFamily: "Helvetica-Bold", marginTop: 2 },
+  kpiV: { fontSize: 11.5, fontFamily: "Helvetica-Bold", marginTop: 2 },
   th: { flexDirection: "row", borderBottomWidth: 1, borderBottomColor: INK, paddingBottom: 4, fontSize: 8, color: MUTED, textTransform: "uppercase" },
-  tr: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: LINE, paddingVertical: 5 },
+  tr: { flexDirection: "row", borderBottomWidth: 0.5, borderBottomColor: LINE, paddingVertical: 4.5 },
   c1: { flex: 1, paddingRight: 6 },
-  cQ: { width: 56, textAlign: "right" },
-  cU: { width: 62, textAlign: "center", color: MUTED },
-  cP: { width: 74, textAlign: "right" },
-  cT: { width: 80, textAlign: "right" },
-  subt: { flexDirection: "row", justifyContent: "flex-end", paddingTop: 6, fontSize: 9.5 },
-  totals: { marginTop: 18, alignSelf: "flex-end", width: 240 },
+  cQ: { width: 52, textAlign: "right" },
+  cU: { width: 66, textAlign: "center", color: MUTED },
+  cP: { width: 72, textAlign: "right" },
+  cT: { width: 78, textAlign: "right" },
+  cS: { width: 70, textAlign: "right" },
+  grupoRow: { flexDirection: "row", justifyContent: "space-between", backgroundColor: CREAM, paddingVertical: 4, paddingHorizontal: 6, marginTop: 8, borderRadius: 3 },
+  grupoTxt: { fontFamily: "Helvetica-Bold", fontSize: 9 },
+  totals: { marginTop: 18, alignSelf: "flex-end", width: 250 },
   tRow: { flexDirection: "row", justifyContent: "space-between", paddingVertical: 3 },
-  totalBox: { flexDirection: "row", justifyContent: "space-between", backgroundColor: EMBER, color: "#fff", borderRadius: 6, padding: 10, marginTop: 6 },
+  totalBox: { flexDirection: "row", justifyContent: "space-between", backgroundColor: EMBER, borderRadius: 6, padding: 10, marginTop: 6 },
   totalTxt: { fontSize: 13, fontFamily: "Helvetica-Bold", color: "#fff" },
   notes: { marginTop: 22, fontSize: 8.5, color: MUTED, lineHeight: 1.5 },
   footer: { position: "absolute", bottom: 26, left: 40, right: 40, flexDirection: "row", justifyContent: "space-between", fontSize: 7.5, color: MUTED, borderTopWidth: 0.5, borderTopColor: LINE, paddingTop: 6 },
@@ -65,24 +70,27 @@ export function QuoteDocument({
   c,
   ajustes,
   parametros,
+  catalogo,
   opciones,
 }: {
   c: Cotizacion;
   ajustes: Ajustes;
   parametros: ParametrosCalculo;
+  catalogo: CatalogItem[];
   opciones: OpcionesReporte;
 }) {
   const e = ajustes.empresa;
   const mon = ajustes.moneda;
   const t = calcularTotales(c, ajustes.iva);
-  const m = calcularMetricas(c.analisis?.ambientes ?? [], parametros);
-  const ambientes = ambientesActivos(c.analisis?.ambientes ?? []);
+  const d = calcularDiseno(c, parametros, catalogo);
+  const esLosa = d.config.sistema === "losa";
   const fecha = new Date(c.actualizada);
   const vence = new Date(fecha.getTime() + ajustes.validezDias * 86400000);
-  const f = (d: Date) => d.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const f = (x: Date) => x.toLocaleDateString("es-AR", { day: "2-digit", month: "2-digit", year: "numeric" });
+  const ubic = (k: string) => c.ubicaciones?.[k]?.trim();
 
   return (
-    <Document title={`Cotización ${c.numero}`} author={e.nombre}>
+    <Document title={`Presupuesto ${c.numero}`} author={e.nombre}>
       <Page size="A4" style={s.page}>
         <View style={s.bar} fixed />
         <View style={s.header}>
@@ -101,73 +109,163 @@ export function QuoteDocument({
         </View>
 
         <View style={s.titleBox}>
-          <Text style={s.title}>COTIZACIÓN</Text>
+          <Text style={s.title}>PRESUPUESTO</Text>
           <View style={s.meta}>
             <Text>N° {c.numero}</Text>
             <Text>Fecha: {f(fecha)}</Text>
-            <Text>Válida hasta: {f(vence)}</Text>
+            <Text>Válido hasta: {f(vence)}</Text>
           </View>
         </View>
 
         <View style={s.grid}>
           <View style={s.box}>
             <Text style={s.label}>Cliente</Text>
-            <Text style={s.value}>{c.cliente || "—"}</Text>
+            <Text style={s.value}>{c.cliente || "-"}</Text>
             {c.email ? <Text style={[s.value, { color: MUTED }]}>{c.email}</Text> : null}
             {c.telefono ? <Text style={[s.value, { color: MUTED }]}>{c.telefono}</Text> : null}
           </View>
           <View style={s.box}>
             <Text style={s.label}>Obra</Text>
-            <Text style={s.value}>{c.obra || "—"}</Text>
+            <Text style={s.value}>{c.obra || "-"}</Text>
             {c.direccion ? <Text style={[s.value, { color: MUTED }]}>{c.direccion}</Text> : null}
           </View>
         </View>
 
-        {m.m2 > 0 && (
+        {d.m2 > 0 && (
           <>
             <Text style={s.h2}>Resumen de la instalación</Text>
             <View style={s.kpis}>
               <View style={s.kpi}>
-                <Text style={s.label}>m² calefaccionados</Text>
-                <Text style={s.kpiV}>{num(m.m2)} m²</Text>
+                <Text style={s.label}>Sistema</Text>
+                <Text style={s.kpiV}>{esLosa ? "Losa radiante" : "Radiadores"}</Text>
               </View>
               <View style={s.kpi}>
-                <Text style={s.label}>Ambientes</Text>
-                <Text style={s.kpiV}>{m.ambientes}</Text>
+                <Text style={s.label}>Superficie</Text>
+                <Text style={s.kpiV}>{num(d.m2)} m²</Text>
               </View>
               <View style={s.kpi}>
-                <Text style={s.label}>Circuitos</Text>
-                <Text style={s.kpiV}>{m.circuitos}</Text>
+                <Text style={s.label}>Potencia estimada</Text>
+                <Text style={s.kpiV}>{num(d.requeridoKw)} kW</Text>
               </View>
               <View style={s.kpi}>
-                <Text style={s.label}>Colectores</Text>
-                <Text style={s.kpiV}>{m.colectores}</Text>
+                <Text style={s.label}>{esLosa ? "Circuitos" : "Radiadores"}</Text>
+                <Text style={s.kpiV}>{esLosa ? d.metricas.circuitos : d.metricas.radiadores}</Text>
+              </View>
+            </View>
+            <View style={[s.kpis, { marginTop: 8 }]}>
+              <View style={[s.kpi, { flex: 2 }]}>
+                <Text style={s.label}>Equipo generador</Text>
+                <Text style={[s.kpiV, { fontSize: 10 }]}>{d.generador?.nombre ?? "-"}</Text>
+              </View>
+              <View style={s.kpi}>
+                <Text style={s.label}>Agua caliente sanitaria</Text>
+                <Text style={[s.kpiV, { fontSize: 10 }]}>{d.config.acs ? (d.config.generador === "caldera" ? "Caldera mixta" : `Acumulador ${d.acumulador?.litros ?? ""} L`) : "No incluida"}</Text>
+              </View>
+              <View style={s.kpi}>
+                <Text style={s.label}>Termostatos</Text>
+                <Text style={[s.kpiV, { fontSize: 10 }]}>
+                  {d.termostatos.length} ({d.config.control === "planta" ? "por planta" : "por sector"})
+                </Text>
               </View>
             </View>
           </>
         )}
 
-        {opciones.detalleAmbientes && ambientes.length > 0 && (
+        {opciones.detalleTecnico && d.activos.length > 0 ? (
           <>
-            <Text style={s.h2}>Ambientes a calefaccionar</Text>
-            <View style={s.th}>
-              <Text style={s.c1}>Ambiente</Text>
-              <Text style={{ width: 120 }}>Nivel</Text>
-              <Text style={s.cT}>Superficie</Text>
-            </View>
-            {ambientes.map((a) => (
-              <View key={a.id} style={s.tr} wrap={false}>
-                <Text style={s.c1}>{a.nombre}</Text>
-                <Text style={{ width: 120, color: MUTED }}>{a.nivel}</Text>
-                <Text style={s.cT}>{num(a.area)} m²</Text>
+            <Text style={s.h2}>{esLosa ? "Circuitos por ambiente" : "Radiadores por ambiente"}</Text>
+            {esLosa ? (
+              <>
+                <View style={s.th}>
+                  <Text style={s.c1}>Ambiente</Text>
+                  <Text style={{ width: 70 }}>Colector</Text>
+                  <Text style={s.cS}>Superficie</Text>
+                  <Text style={s.cS}>Separación</Text>
+                  <Text style={s.cS}>Circuitos</Text>
+                  <Text style={s.cS}>Largo c/u</Text>
+                </View>
+                {d.losa.map((l) => (
+                  <View key={l.ambienteId} style={s.tr} wrap={false}>
+                    <Text style={s.c1}>
+                      {l.nombre} <Text style={{ color: MUTED }}>· {l.nivel}</Text>
+                    </Text>
+                    <Text style={{ width: 70, color: MUTED }}>{l.colector}</Text>
+                    <Text style={s.cS}>{num(l.area)} m²</Text>
+                    <Text style={s.cS}>{l.separacionCm} cm</Text>
+                    <Text style={s.cS}>{l.circuitos}</Text>
+                    <Text style={s.cS}>{num(l.largoCircuito, 0)} m</Text>
+                  </View>
+                ))}
+              </>
+            ) : (
+              <>
+                <View style={s.th}>
+                  <Text style={s.c1}>Ambiente</Text>
+                  <Text style={s.cS}>Superficie</Text>
+                  <Text style={s.cS}>Potencia</Text>
+                  <Text style={{ width: 120, textAlign: "right" }}>Radiadores</Text>
+                </View>
+                {d.radiadores.map((r) => (
+                  <View key={r.ambienteId} style={s.tr} wrap={false}>
+                    <Text style={s.c1}>
+                      {r.nombre} <Text style={{ color: MUTED }}>· {r.nivel}</Text>
+                    </Text>
+                    <Text style={s.cS}>{num(r.area)} m²</Text>
+                    <Text style={s.cS}>{num(r.potenciaW, 0)} W</Text>
+                    <Text style={{ width: 120, textAlign: "right" }}>
+                      {r.unidades} × {r.seccionesPorUnidad} secciones
+                    </Text>
+                  </View>
+                ))}
+                {d.modeloRadiador && (
+                  <Text style={{ fontSize: 8, color: MUTED, marginTop: 4 }}>
+                    Modelo: {d.modeloRadiador.nombre} · {d.modeloRadiador.wPorSeccion} W por sección. Distribución {d.config.distribucion === "colector" ? "con colector (punto a punto)" : "ramificada"}.
+                  </Text>
+                )}
+              </>
+            )}
+            {(d.colectores.length > 0 || d.termostatos.length > 0) && (
+              <View wrap={false}>
+                {d.colectores.length > 0 && <Text style={s.h3}>Colectores</Text>}
+                {d.colectores.map((col) => (
+                  <Text key={col.nombre} style={{ marginBottom: 2 }}>
+                    {col.nombre}: {col.salidas} salidas{ubic(`col:${col.nombre}`) ? ` · ${ubic(`col:${col.nombre}`)}` : ""}
+                  </Text>
+                ))}
+                <Text style={s.h3}>Termostatos</Text>
+                {d.termostatos.map((x) => (
+                  <Text key={x.nombre} style={{ marginBottom: 2 }}>
+                    {x.nombre}
+                    {ubic(`term:${x.nombre}`) ? ` · ${ubic(`term:${x.nombre}`)}` : ""} <Text style={{ color: MUTED }}>({x.ambientes.join(", ")})</Text>
+                  </Text>
+                ))}
               </View>
-            ))}
+            )}
           </>
+        ) : (
+          opciones.detalleAmbientes &&
+          d.activos.length > 0 && (
+            <>
+              <Text style={s.h2}>Ambientes a calefaccionar</Text>
+              <View style={s.th}>
+                <Text style={s.c1}>Ambiente</Text>
+                <Text style={{ width: 120 }}>Planta</Text>
+                <Text style={s.cT}>Superficie</Text>
+              </View>
+              {d.activos.map((a) => (
+                <View key={a.id} style={s.tr} wrap={false}>
+                  <Text style={s.c1}>{a.nombre}</Text>
+                  <Text style={{ width: 120, color: MUTED }}>{a.nivel}</Text>
+                  <Text style={s.cT}>{num(a.area)} m²</Text>
+                </View>
+              ))}
+            </>
+          )
         )}
 
         {c.materiales.length > 0 && (
           <>
-            <Text style={s.h2}>Materiales</Text>
+            <Text style={s.h2}>Materiales y equipos</Text>
             <View style={s.th}>
               <Text style={s.c1}>Descripción</Text>
               <Text style={s.cQ}>Cant.</Text>
@@ -175,27 +273,31 @@ export function QuoteDocument({
               {opciones.preciosUnitarios && <Text style={s.cP}>P. unit.</Text>}
               {opciones.preciosUnitarios && <Text style={s.cT}>Subtotal</Text>}
             </View>
-            {c.materiales.map((l) => (
-              <View key={l.id} style={s.tr} wrap={false}>
-                <Text style={s.c1}>{l.descripcion}</Text>
-                <Text style={s.cQ}>{num(l.cantidad, 2)}</Text>
-                <Text style={s.cU}>{l.unidad}</Text>
-                {opciones.preciosUnitarios && (
-                  <Text style={s.cP}>{money(l.precioUnitario * (1 - (l.descuento || 0) / 100), mon)}</Text>
-                )}
-                {opciones.preciosUnitarios && <Text style={s.cT}>{money(lineaTotal(l), mon)}</Text>}
+            {GRUPOS.filter((g) => c.materiales.some((l) => l.grupo === g)).map((g) => (
+              <View key={g}>
+                <View style={s.grupoRow} wrap={false}>
+                  <Text style={s.grupoTxt}>{GRUPO_LABEL[g]}</Text>
+                  <Text style={s.grupoTxt}>{money(t.porGrupo[g], mon)}</Text>
+                </View>
+                {c.materiales
+                  .filter((l) => l.grupo === g)
+                  .map((l) => (
+                    <View key={l.id} style={s.tr} wrap={false}>
+                      <Text style={s.c1}>{l.descripcion}</Text>
+                      <Text style={s.cQ}>{num(l.cantidad, 2)}</Text>
+                      <Text style={s.cU}>{l.unidad}</Text>
+                      {opciones.preciosUnitarios && <Text style={s.cP}>{money(l.precioUnitario * (1 - (l.descuento || 0) / 100), mon)}</Text>}
+                      {opciones.preciosUnitarios && <Text style={s.cT}>{money(lineaTotal(l), mon)}</Text>}
+                    </View>
+                  ))}
               </View>
             ))}
-            <View style={s.subt}>
-              <Text style={{ color: MUTED, marginRight: 10 }}>Subtotal materiales</Text>
-              <Text style={{ fontFamily: "Helvetica-Bold", width: 80, textAlign: "right" }}>{money(t.materiales, mon)}</Text>
-            </View>
           </>
         )}
 
         {c.manoObra.length > 0 && (
           <>
-            <Text style={s.h2}>Mano de obra</Text>
+            <Text style={s.h2}>Mano de obra y servicios</Text>
             <View style={s.th}>
               <Text style={s.c1}>Descripción</Text>
               <Text style={s.cQ}>Cant.</Text>
@@ -216,10 +318,18 @@ export function QuoteDocument({
         )}
 
         <View style={s.totals} wrap={false}>
-          <View style={s.tRow}>
-            <Text style={{ color: MUTED }}>Subtotal</Text>
-            <Text>{money(t.subtotal, mon)}</Text>
-          </View>
+          {GRUPOS.filter((g) => t.porGrupo[g] > 0).map((g) => (
+            <View key={g} style={s.tRow}>
+              <Text style={{ color: MUTED }}>{GRUPO_LABEL[g]}</Text>
+              <Text>{money(t.porGrupo[g], mon)}</Text>
+            </View>
+          ))}
+          {t.manoObra > 0 && (
+            <View style={s.tRow}>
+              <Text style={{ color: MUTED }}>Mano de obra y servicios</Text>
+              <Text>{money(t.manoObra, mon)}</Text>
+            </View>
+          )}
           {t.descuento > 0 && (
             <View style={s.tRow}>
               <Text style={{ color: MUTED }}>Descuento ({num(c.descuentoGlobal)}%)</Text>
@@ -243,7 +353,7 @@ export function QuoteDocument({
           <View style={s.notes} wrap={false}>
             {c.notas ? (
               <>
-                <Text style={[s.label, { marginTop: 0 }]}>Observaciones</Text>
+                <Text style={s.label}>Observaciones</Text>
                 <Text style={{ color: INK, marginBottom: 10 }}>{c.notas}</Text>
               </>
             ) : null}
@@ -260,7 +370,7 @@ export function QuoteDocument({
           <Text>
             {e.nombre} {e.responsable ? `· ${e.responsable}` : ""} {e.telefono ? `· ${e.telefono}` : ""}
           </Text>
-          <Text render={({ pageNumber, totalPages }) => `Cotización ${c.numero} · ${pageNumber}/${totalPages}`} />
+          <Text render={({ pageNumber, totalPages }) => `Presupuesto ${c.numero} · ${pageNumber}/${totalPages}`} />
         </View>
       </Page>
     </Document>

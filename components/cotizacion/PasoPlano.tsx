@@ -13,6 +13,7 @@ import {
   ZoomOut,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Guia, GUIAS } from "@/components/Guia";
 import { Button, Card, CardHeader, Field, Input, Modal, Textarea, toast } from "@/components/ui";
 import { abrirPdf, imagenVista, miniaturas, type Hoja } from "@/lib/pdf";
 import { useSesion } from "@/lib/session";
@@ -90,6 +91,9 @@ export function PasoPlano({
 
   return (
     <div className="grid gap-5 lg:grid-cols-[1fr_380px]">
+      <div className="lg:col-span-2">
+        <Guia g={GUIAS.plano} />
+      </div>
       <div className="space-y-5">
         {/* Plano */}
         <Card>

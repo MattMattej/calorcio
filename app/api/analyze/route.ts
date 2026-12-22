@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { SCHEMA_ANALISIS, promptSistema, promptUsuario } from "@/lib/prompt";
-import type { Analisis, ParametrosCalculo } from "@/lib/types";
+import type { Analisis, ConfigInstalacion, ParametrosCalculo } from "@/lib/types";
 
 export const maxDuration = 300;
 
@@ -9,6 +9,7 @@ interface Body {
   instrucciones: string;
   directrices: string;
   parametros: ParametrosCalculo;
+  config?: ConfigInstalacion;
   catalogo: { sku: string; nombre: string }[];
   previo?: Analisis | null;
   pedido?: string;
@@ -20,6 +21,10 @@ interface RawAnalisis {
   ambientes: {
     nombre: string;
     nivel: string;
+    uso: string;
+    sector: string;
+    colector: string;
+    distancia_colector_m: number;
     area_m2: number;
     perimetro_m: number;
     calefaccionar: boolean;
@@ -27,6 +32,7 @@ interface RawAnalisis {
     notas: string;
     confianza: "alta" | "media" | "baja";
   }[];
+  colectores: { nombre: string; nivel: string; ubicacion: string; motivo: string }[];
   elementos: { tipo: string; descripcion: string; cantidad: number; ubicacion: string; sku: string }[];
   advertencias: string[];
   preguntas: string[];
@@ -60,7 +66,7 @@ export async function POST(req: Request) {
     body: JSON.stringify({
       model,
       reasoning: { effort: "medium" },
-      instructions: promptSistema(b.directrices, b.parametros),
+      instructions: promptSistema(b.directrices, b.parametros, b.config),
       input: [{ role: "user", content }],
       text: {
         format: { type: "json_schema", name: "analisis_plano", strict: true, schema: SCHEMA_ANALISIS },
@@ -101,13 +107,19 @@ export async function POST(req: Request) {
       id: id(),
       nombre: a.nombre,
       nivel: a.nivel,
+      uso: a.uso,
       area: Math.max(0, a.area_m2 || 0),
       perimetro: Math.max(0, a.perimetro_m || 0),
       calefaccionar: a.calefaccionar,
+      sector: a.sector,
+      colector: a.colector,
+      distanciaColector: Math.max(0, a.distancia_colector_m || 0),
+      separacionCm: 0,
       tipoPiso: a.tipo_piso,
       notas: a.notas,
       confianza: a.confianza,
     })),
+    colectores: raw.colectores ?? [],
     elementos: raw.elementos.map((e) => ({ id: id(), ...e })),
     advertencias: raw.advertencias,
     preguntas: raw.preguntas,

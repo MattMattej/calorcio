@@ -55,6 +55,7 @@ export async function analizarPlano(
       instrucciones: opts.instrucciones,
       directrices: ajustes.directricesIA,
       parametros,
+      config: useStore.getState().cotizaciones.find((c) => c.id === cotizacionId)?.config,
       catalogo: catalogo.map((c) => ({ sku: c.sku, nombre: c.nombre })),
       previo: opts.previo,
       pedido: opts.pedido,

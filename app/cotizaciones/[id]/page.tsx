@@ -7,6 +7,7 @@ import { useCallback, useEffect, useState } from "react";
 import { Analizando } from "@/components/cotizacion/Analizando";
 import { PasoAnalisis } from "@/components/cotizacion/PasoAnalisis";
 import { PasoCotizacion } from "@/components/cotizacion/PasoCotizacion";
+import { PasoDiseno } from "@/components/cotizacion/PasoDiseno";
 import { PasoPlano } from "@/components/cotizacion/PasoPlano";
 import { PasoReporte } from "@/components/cotizacion/PasoReporte";
 import { EstadoBadge } from "@/components/Estado";
@@ -17,15 +18,19 @@ import type { Cotizacion } from "@/lib/types";
 import { calcularTotales } from "@/lib/calc";
 import { cx, money } from "@/lib/util";
 
+// Siguen el orden del procedimiento: plano → ambientes → diseño → presupuesto → verificación.
 const PASOS = [
   { n: 1, label: "Plano", sub: "Subí el PDF" },
-  { n: 2, label: "Ambientes", sub: "Revisá la medición" },
-  { n: 3, label: "Cotización", sub: "Materiales y precios" },
-  { n: 4, label: "Reporte", sub: "PDF y mail" },
+  { n: 2, label: "Ambientes", sub: "Superficies y sectores" },
+  { n: 3, label: "Diseño", sub: "Circuitos y equipos" },
+  { n: 4, label: "Presupuesto", sub: "Materiales y precios" },
+  { n: 5, label: "Revisión", sub: "Verificar y enviar" },
 ];
+const ULTIMO = PASOS.length;
 
 function pasoInicial(c: Cotizacion) {
-  if (c.estado === "enviada" || c.estado === "cotizada") return 3;
+  if (c.estado === "enviada") return 5;
+  if (c.estado === "cotizada") return 4;
   if (c.estado === "analizada") return 2;
   return 1;
 }
@@ -44,7 +49,7 @@ export default function CotizacionPage() {
   useEffect(() => {
     if (c && paso == null) {
       const q = Number(new URLSearchParams(window.location.search).get("paso"));
-      setPaso(q >= 1 && q <= 4 && (q <= 2 || c.analisis || c.materiales.length) ? q : pasoInicial(c));
+      setPaso(q >= 1 && q <= ULTIMO && (q <= 2 || c.analisis || c.materiales.length) ? q : pasoInicial(c));
     }
   }, [c, paso]);
 
@@ -66,7 +71,7 @@ export default function CotizacionPage() {
         { instrucciones: c.instrucciones, previo: pedido ? c.analisis : null, pedido },
         setProgreso,
       );
-      // Al reanalizar se regeneran los materiales al entrar al paso 3.
+      // Al reanalizar se regeneran los materiales al entrar al presupuesto.
       update({ analisis, estado: "analizada", materiales: [] });
       setProgreso(null);
       irA(2);
@@ -84,7 +89,7 @@ export default function CotizacionPage() {
     if (!c) return;
     if (!c.analisis) {
       update({
-        analisis: { resumen: "", escala: "", ambientes: [], elementos: [], advertencias: [], preguntas: [] },
+        analisis: { resumen: "", escala: "", ambientes: [], colectores: [], elementos: [], advertencias: [], preguntas: [] },
         estado: "analizada",
       });
     }
@@ -114,7 +119,7 @@ export default function CotizacionPage() {
 
   const p = paso!;
   const puede = (n: number) => n <= 2 || !!c.analisis || c.materiales.length > 0;
-  const siguienteHabilitado = p < 4 && puede(p + 1) && !(p === 1 && !c.analisis);
+  const siguienteHabilitado = p < ULTIMO && puede(p + 1) && !(p === 1 && !c.analisis);
 
   return (
     <div className="animate-fade-up">
@@ -134,7 +139,7 @@ export default function CotizacionPage() {
       </div>
 
       {/* Stepper */}
-      <div className="mb-6 grid grid-cols-4 gap-1.5 rounded-2xl border border-line bg-white p-1.5 shadow-soft sm:gap-2">
+      <div className="mb-6 grid grid-cols-5 gap-1 sm:gap-1.5 rounded-2xl border border-line bg-white p-1.5 shadow-soft sm:gap-2">
         {PASOS.map((s) => {
           const on = s.n === p;
           const hecho = s.n < p;
@@ -145,7 +150,7 @@ export default function CotizacionPage() {
               disabled={!ok}
               onClick={() => irA(s.n)}
               className={cx(
-                "flex items-center justify-center gap-2.5 rounded-xl px-2 py-2.5 text-left transition sm:justify-start sm:px-3",
+                "flex items-center justify-center gap-2 rounded-xl px-1.5 py-2.5 text-left transition md:justify-start md:px-2.5",
                 on ? "bg-ember-50" : ok ? "hover:bg-sand" : "opacity-40",
               )}
             >
@@ -157,7 +162,7 @@ export default function CotizacionPage() {
               >
                 {hecho ? <Check className="size-3.5" strokeWidth={3} /> : s.n}
               </span>
-              <span className="hidden min-w-0 sm:block">
+              <span className="hidden min-w-0 md:block">
                 <span className={cx("block text-[13.5px] font-semibold", on ? "text-ember-700" : "text-ink")}>{s.label}</span>
                 <span className="block truncate text-[11.5px] text-muted">{s.sub}</span>
               </span>
@@ -165,7 +170,7 @@ export default function CotizacionPage() {
           );
         })}
       </div>
-      <div className="-mt-3 mb-5 text-center text-[13px] font-medium text-ink-soft sm:hidden">
+      <div className="-mt-3 mb-5 text-center text-[13px] font-medium text-ink-soft md:hidden">
         {PASOS[p - 1].label} · <span className="text-muted">{PASOS[p - 1].sub}</span>
       </div>
 
@@ -176,8 +181,9 @@ export default function CotizacionPage() {
         <div key={p} className="animate-fade-up">
           {p === 1 && <PasoPlano c={c} update={update} onAnalizar={() => correr()} onManual={manual} />}
           {p === 2 && <PasoAnalisis c={c} update={update} onRefinar={(t) => correr(t)} />}
-          {p === 3 && <PasoCotizacion c={c} update={update} />}
-          {p === 4 && <PasoReporte c={c} update={update} />}
+          {p === 3 && <PasoDiseno c={c} update={update} />}
+          {p === 4 && <PasoCotizacion c={c} update={update} />}
+          {p === 5 && <PasoReporte c={c} update={update} />}
         </div>
       )}
 
@@ -188,13 +194,13 @@ export default function CotizacionPage() {
             <Button variant="ghost" onClick={() => (p > 1 ? irA(p - 1) : router.push("/"))} icon={<ArrowLeft className="size-4" />}>
               {p > 1 ? PASOS[p - 2].label : "Salir"}
             </Button>
-            {p === 3 && (
+            {p === 4 && (
               <div className="text-center leading-tight lg:hidden">
                 <div className="text-[11px] text-muted">Total</div>
                 <div className="num font-display text-[15px] font-semibold">{money(calcularTotales(c, ivaPct).total, moneda)}</div>
               </div>
             )}
-            {p < 4 && (
+            {p < ULTIMO && (
               <Button variant="primary" size="lg" disabled={!siguienteHabilitado} onClick={() => irA(p + 1)} className="min-w-32 sm:min-w-40">
                 {PASOS[p].label} <ArrowRight className="size-4" />
               </Button>

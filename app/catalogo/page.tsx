@@ -17,9 +17,18 @@ import {
   Textarea,
   toast,
 } from "@/components/ui";
-import { precioEfectivo } from "@/lib/calc";
+import { GRUPO_LABEL, GRUPOS, precioEfectivo } from "@/lib/calc";
 import { useHydrated, useStore } from "@/lib/store";
-import type { CatalogItem, Distribuidor } from "@/lib/types";
+import type { CatalogItem, Distribuidor, GrupoPresupuesto, TipoEquipo } from "@/lib/types";
+
+const TIPO_LABEL: Record<TipoEquipo, string> = {
+  "": "No es un equipo",
+  radiador: "Radiador",
+  bomba: "Bomba de calor",
+  caldera: "Caldera (solo calefacción)",
+  "caldera-mixta": "Caldera mixta (calefacción + ACS)",
+  acumulador: "Acumulador de ACS",
+};
 import { cx, fecha, money, uid } from "@/lib/util";
 
 function masBarato(it: CatalogItem) {
@@ -112,6 +121,7 @@ export default function Catalogo() {
     sku: "",
     nombre: "",
     categoria: categorias[0] ?? "General",
+    grupo: "sistema",
     unidadBase: "u",
     unidadVenta: "u",
     contenido: 1,
@@ -384,6 +394,46 @@ function EditarItem({
             <Input value={it.categoria} onChange={(e) => s({ categoria: e.target.value })} />
           </Field>
         </div>
+        <Field label="Va en el presupuesto como" hint="Categoría del presupuesto (procedimiento §8).">
+          <Select value={it.grupo} onChange={(e) => s({ grupo: e.target.value as GrupoPresupuesto })}>
+            {GRUPOS.map((g) => (
+              <option key={g} value={g}>
+                {GRUPO_LABEL[g]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+        <div className="rounded-2xl border border-line p-4">
+          <Field label="Tipo de equipo" hint="Si es un equipo, el sistema lo puede elegir solo según el cálculo.">
+            <Select value={it.tipoEquipo ?? ""} onChange={(e) => s({ tipoEquipo: e.target.value as TipoEquipo })}>
+              {Object.entries(TIPO_LABEL).map(([k, v]) => (
+                <option key={k} value={k}>
+                  {v}
+                </option>
+              ))}
+            </Select>
+          </Field>
+          {it.tipoEquipo === "radiador" && (
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <Field label="Potencia por sección" hint="Tabla del fabricante">
+                <NumberInput value={it.wPorSeccion ?? 0} min={0} suffix="W" onChange={(n) => s({ wPorSeccion: n })} />
+              </Field>
+              <Field label="Altura">
+                <NumberInput value={it.alturaCm ?? 0} min={0} suffix="cm" onChange={(n) => s({ alturaCm: n })} />
+              </Field>
+            </div>
+          )}
+          {(it.tipoEquipo === "bomba" || it.tipoEquipo === "caldera" || it.tipoEquipo === "caldera-mixta") && (
+            <Field label="Potencia térmica útil" hint="En las condiciones de diseño" className="mt-3">
+              <NumberInput value={it.potenciaKw ?? 0} min={0} suffix="kW" onChange={(n) => s({ potenciaKw: n })} />
+            </Field>
+          )}
+          {it.tipoEquipo === "acumulador" && (
+            <Field label="Capacidad" className="mt-3">
+              <NumberInput value={it.litros ?? 0} min={0} suffix="L" onChange={(n) => s({ litros: n })} />
+            </Field>
+          )}
+        </div>
         <div className="grid grid-cols-3 gap-3">
           <Field label="Se calcula en" hint="m, m², u">
             <Input value={it.unidadBase} onChange={(e) => s({ unidadBase: e.target.value })} />
@@ -482,6 +532,7 @@ function Importar({ onClose }: { onClose: () => void }) {
             sku: f[0],
             nombre: f[2],
             categoria: f[3] || "Importados",
+            grupo: "complementarios",
             unidadBase: "u",
             unidadVenta: "u",
             contenido: 1,

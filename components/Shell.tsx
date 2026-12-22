@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  BookOpen,
   Cloud,
   CloudOff,
   FileText,
@@ -20,6 +21,7 @@ import { Toaster } from "./ui";
 
 const NAV = [
   { href: "/", label: "Cotizador", short: "Cotizar", icon: FileText },
+  { href: "/procedimiento", label: "Procedimiento", short: "Manual", icon: BookOpen },
   { href: "/catalogo", label: "Catálogo y precios", short: "Precios", icon: Package },
   { href: "/directrices", label: "Directrices de cálculo", short: "Cálculo", icon: SlidersHorizontal },
   { href: "/ajustes", label: "Empresa y reporte", short: "Ajustes", icon: Settings2 },
@@ -115,7 +117,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
           path.startsWith("/cotizaciones/") && "hidden",
         )}
       >
-        <div className="grid grid-cols-4">
+        <div className="grid grid-cols-5">
           {NAV.map((n) => {
             const on = activo(path, n.href);
             return (
