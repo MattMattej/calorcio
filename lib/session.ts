@@ -4,15 +4,20 @@ import type { PDFDocumentProxy } from "pdfjs-dist";
 import { create } from "zustand";
 import type { Hoja } from "./pdf";
 
-/** Lo que vive solo mientras la pestaña está abierta: el PDF y las hojas ya subidas a la IA. */
+/**
+ * Lo que vive solo mientras la pestaña está abierta: los PDFs y las hojas ya subidas a la IA.
+ * Una obra puede venir en varios PDFs (ej: planta baja y planta alta por separado):
+ * las hojas se numeran de corrido (`Hoja.id`) y la selección usa esos números.
+ */
 export interface SesionPlano {
-  doc: PDFDocumentProxy;
-  nombre: string;
+  docs: { doc: PDFDocumentProxy; nombre: string; paginas: number }[];
   hojas: Hoja[];
   seleccion: number[];
   fileIds: Record<number, string>;
   textos: Record<number, string>;
 }
+
+export const totalPaginas = (p: SesionPlano) => p.docs.reduce((s, d) => s + d.paginas, 0);
 
 export const useSesion = create<{
   planos: Record<string, SesionPlano | undefined>;

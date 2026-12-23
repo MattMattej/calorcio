@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { EstadoBadge } from "@/components/Estado";
 import { Button, Card, confirmar } from "@/components/ui";
-import { ambientesActivos, calcularTotales } from "@/lib/calc";
+import { ambientesActivos, totalTrabajos } from "@/lib/calc";
 import { useHydrated, useStore } from "@/lib/store";
 import { money, num, relativa } from "@/lib/util";
 
@@ -26,7 +26,7 @@ export default function Inicio() {
 
   if (!hidratado) return <div className="skeleton h-64 rounded-3xl" />;
 
-  const t = actual ? calcularTotales(actual, ajustes.iva) : null;
+  const total = actual ? totalTrabajos(actual) : 0;
   const m2 = actual ? ambientesActivos(actual.analisis?.ambientes ?? []).reduce((s, a) => s + a.area, 0) : 0;
 
   return (
@@ -46,7 +46,7 @@ export default function Inicio() {
                 <span>· editada {relativa(actual.actualizada)}</span>
               </div>
             </div>
-            {t && t.total > 0 && <div className="num shrink-0 text-right font-display text-xl font-semibold">{money(t.total, ajustes.moneda)}</div>}
+            {total > 0 && <div className="num shrink-0 text-right font-display text-xl font-semibold">{money(total, ajustes.moneda)}</div>}
           </div>
           <div className="mt-5 flex flex-wrap gap-2">
             <Link href={`/cotizaciones/${actual.id}`}>

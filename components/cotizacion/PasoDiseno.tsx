@@ -4,9 +4,9 @@ import { AlertTriangle, CheckCircle2, Droplets, Flame, Gauge, GitFork, Layers, M
 import { useMemo } from "react";
 import { Guia, GUIAS } from "@/components/Guia";
 import { Badge, Card, CardHeader, Field, Input, NumberInput, Segmented, Select, Toggle } from "@/components/ui";
-import { calcularDiseno, normalizarAmbiente } from "@/lib/calc";
+import { calcularDiseno, elegirColectores, normalizarAmbiente, sistemaDe } from "@/lib/calc";
 import { useStore } from "@/lib/store";
-import type { Ambiente, ConfigInstalacion, Cotizacion } from "@/lib/types";
+import type { Ambiente, ConfigInstalacion, Cotizacion, Sistema } from "@/lib/types";
 import { cx, num } from "@/lib/util";
 
 const CRITERIOS_COLECTOR = ["Central", "Accesible", "Fuera de dormitorios y baños", "Pared de 12–18 cm", "No debajo del tablero"];
@@ -16,7 +16,6 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
   const { parametros: p, catalogo } = useStore();
   const d = useMemo(() => calcularDiseno(c, p, catalogo), [c, p, catalogo]);
   const cfg = d.config;
-  const esLosa = cfg.sistema === "losa";
 
   const setCfg = (patch: Partial<ConfigInstalacion>) => update({ config: { ...cfg, ...patch } });
   const setUbic = (k: string, v: string) => update({ ubicaciones: { ...c.ubicaciones, [k]: v } });
@@ -29,8 +28,19 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
       },
     });
   };
+  /** Pasa todos los ambientes de una planta a un sistema (obras mixtas). */
+  const setPlanta = (nivel: string, sistema: Sistema) => {
+    if (!c.analisis) return;
+    update({
+      analisis: {
+        ...c.analisis,
+        ambientes: c.analisis.ambientes.map((a) => (normalizarAmbiente(a).nivel === nivel ? { ...normalizarAmbiente(a), sistema } : a)),
+      },
+    });
+  };
   const radiadores = catalogo.filter((i) => i.tipoEquipo === "radiador");
   const sugerencia = (nombre: string) => c.analisis?.colectores?.find((x) => x.nombre === nombre);
+  const plantas = [...new Set(d.activos.map((a) => a.nivel))];
 
   if (!d.activos.length) {
     return (
@@ -42,34 +52,64 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
 
   return (
     <div className="space-y-5">
-      <Guia g={esLosa ? GUIAS.losa : GUIAS.radiadores} />
+      <Guia g={d.hayLosa ? GUIAS.losa : GUIAS.radiadores} />
 
       {/* Sistema y criterios */}
       <Card>
         <CardHeader icon={<Layers className="size-[18px]" />} title="Sistema de calefacción" subtitle="Elegí el sistema y los criterios de diseño. Todo lo de abajo se recalcula al instante." />
         <div className="grid gap-5 p-5 sm:p-6 lg:grid-cols-2">
-          <div className="grid grid-cols-2 gap-3 lg:col-span-2">
+          <div className="grid grid-cols-3 gap-2 sm:gap-3 lg:col-span-2">
             {(
               [
                 { v: "losa", t: "Losa radiante", s: "Caños bajo el piso, circuitos desde colectores" },
                 { v: "radiadores", t: "Radiadores", s: "Radiadores de agua caliente por ambiente" },
+                { v: "mixto", t: "Mixto", s: "Losa en unas plantas y radiadores en otras" },
               ] as const
             ).map((o) => (
               <button
                 key={o.v}
                 onClick={() => setCfg({ sistema: o.v })}
                 className={cx(
-                  "rounded-2xl border-2 p-4 text-left transition",
+                  "rounded-2xl border-2 p-3 text-left transition sm:p-4",
                   cfg.sistema === o.v ? "border-ember-400 bg-ember-50/60 shadow-glow" : "border-line hover:border-ember-200",
                 )}
               >
-                <div className="font-display text-[16px] font-semibold">{o.t}</div>
-                <div className="mt-0.5 text-xs text-muted">{o.s}</div>
+                <div className="font-display text-[15px] font-semibold sm:text-[16px]">{o.t}</div>
+                <div className="mt-0.5 hidden text-xs text-muted sm:block">{o.s}</div>
               </button>
             ))}
           </div>
 
-          {esLosa ? (
+          {cfg.sistema === "mixto" && (
+            <div className="space-y-2 rounded-2xl bg-cream p-4 lg:col-span-2">
+              <div className="text-[13px] font-medium text-ink-soft">¿Qué lleva cada planta?</div>
+              {plantas.map((nivel) => {
+                const amb = d.activos.filter((a) => a.nivel === nivel);
+                const todosRad = amb.every((a) => sistemaDe(a, cfg) === "radiadores");
+                const todosLosa = amb.every((a) => sistemaDe(a, cfg) === "losa");
+                return (
+                  <div key={nivel} className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="text-sm">
+                      <span className="font-medium">{nivel}</span>{" "}
+                      <span className="text-muted">· {amb.length} ambientes{!todosRad && !todosLosa ? " · combinado" : ""}</span>
+                    </div>
+                    <Segmented
+                      className="w-auto"
+                      value={todosRad ? "radiadores" : todosLosa ? "losa" : ("" as Sistema)}
+                      onChange={(v) => v && setPlanta(nivel, v)}
+                      opciones={[
+                        { value: "losa", label: "Losa" },
+                        { value: "radiadores", label: "Radiadores" },
+                      ]}
+                    />
+                  </div>
+                );
+              })}
+              <p className="text-xs text-muted">Se puede cambiar ambiente por ambiente en las tablas de abajo.</p>
+            </div>
+          )}
+
+          {d.hayLosa && (
             <Field label="Separación entre caños (§3.1)" hint="15 cm lleva más caño y entrega más calor. Se puede cambiar por ambiente en la tabla.">
               <Segmented
                 value={cfg.separacionCm}
@@ -80,8 +120,14 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
                 ]}
               />
             </Field>
-          ) : (
-            <Field label="Modelo de radiador (§4.2)" hint="Los W por sección salen de la tabla del fabricante. Se cargan en el Catálogo.">
+          )}
+          {d.hayLosa && (
+            <Field label="Demanda de la losa" hint="Entre 75 y 100 W/m² (§3.7). Con 75 W/m² la bomba coincide con las que elige la empresa.">
+              <NumberInput value={cfg.demandaWm2} min={1} onChange={(n) => setCfg({ demandaWm2: n })} suffix="W/m²" />
+            </Field>
+          )}
+          {d.hayRadiadores && (
+            <Field label="Modelo de radiador (§4.2)" hint="Los W por sección son aproximados: verificalos con la tabla del fabricante en el Catálogo.">
               <Select value={d.modeloRadiador?.id ?? ""} onChange={(e) => setCfg({ modeloRadiador: e.target.value })}>
                 {radiadores.map((r) => (
                   <option key={r.id} value={r.id}>
@@ -92,13 +138,11 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
               </Select>
             </Field>
           )}
-
-          <Field
-            label="Demanda térmica"
-            hint={esLosa ? "Referencia para losa: entre 75 y 100 W/m² (§3.7)." : "Referencia para radiadores: 100 W/m² (§4.1)."}
-          >
-            <NumberInput value={cfg.demandaWm2} min={1} onChange={(n) => setCfg({ demandaWm2: n })} suffix="W/m²" />
-          </Field>
+          {d.hayRadiadores && (
+            <Field label="Demanda de los radiadores" hint="Referencia: 100 W/m² (§4.1).">
+              <NumberInput value={cfg.demandaRadiadoresWm2} min={1} onChange={(n) => setCfg({ demandaRadiadoresWm2: n })} suffix="W/m²" />
+            </Field>
+          )}
 
           <Field label="Control de temperatura (§3.6)" hint="Por planta: un termostato por nivel. Por sector: regulación independiente en cada sector térmico.">
             <Segmented
@@ -109,9 +153,17 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
                 { value: "sector", label: "Por sector" },
               ]}
             />
+            {cfg.control === "planta" && (
+              <label className="mt-2.5 flex items-center justify-between gap-3 rounded-xl bg-cream px-3 py-2 text-[13px]">
+                <span>
+                  Cotizar la sectorización por ambiente <span className="text-muted">como opcional</span>
+                </span>
+                <Toggle checked={cfg.ofrecerSectorizacion} onChange={(v) => setCfg({ ofrecerSectorizacion: v })} />
+              </label>
+            )}
           </Field>
 
-          {!esLosa && (
+          {d.hayRadiadores && (
             <Field label="Distribución de cañerías (§4.6)" hint="Con colector: un caño de ida y uno de vuelta por radiador. Ramificada: línea principal con derivaciones.">
               <Segmented
                 value={cfg.distribucion}
@@ -123,17 +175,32 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
               />
             </Field>
           )}
+
+          {d.hayLosa && (
+            <Field label="Espuma de alta densidad y malla" hint="La empresa la suele cotizar aparte, como un trabajo opcional.">
+              <Segmented
+                value={cfg.espuma}
+                onChange={(v) => setCfg({ espuma: v })}
+                opciones={[
+                  { value: "opcional", label: "Aparte" },
+                  { value: "incluida", label: "Incluida" },
+                  { value: "no", label: "No va" },
+                ]}
+              />
+            </Field>
+          )}
         </div>
       </Card>
 
       {/* Resultado por ambiente */}
-      {esLosa ? <TablaLosa d={d} p={p} setAmb={setAmb} cfgSep={cfg.separacionCm} /> : <TablaRadiadores d={d} />}
+      {d.hayLosa && <TablaLosa d={d} p={p} setAmb={setAmb} cfgSep={cfg.separacionCm} mixto={cfg.sistema === "mixto"} />}
+      {d.hayRadiadores && <TablaRadiadores d={d} setAmb={setAmb} mixto={cfg.sistema === "mixto"} />}
 
       {/* Colectores y termostatos */}
       <div className="grid gap-5 lg:grid-cols-2">
         {d.colectores.length > 0 && (
           <Card>
-            <CardHeader icon={<GitFork className="size-[18px]" />} title="Colectores (§3.5)" subtitle="Una salida por circuito o radiador. Definí dónde va cada uno." />
+            <CardHeader icon={<GitFork className="size-[18px]" />} title="Colectores (§3.5)" subtitle="Una salida por circuito o radiador. Se elige el colector del catálogo con las vías justas." />
             <div className="space-y-3 p-5 sm:p-6">
               <div className="flex flex-wrap gap-1.5">
                 {CRITERIOS_COLECTOR.map((t) => (
@@ -145,10 +212,13 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
               {d.colectores.map((col) => {
                 const sug = sugerencia(col.nombre);
                 const k = `col:${col.nombre}`;
+                const fisicos = elegirColectores(catalogo, col.sistema === "losa" ? "colector" : "colector-rad", col.salidas);
                 return (
-                  <div key={col.nombre} className={cx("rounded-2xl border p-4", col.excede ? "border-bad/30 bg-bad-soft/40" : "border-line")}>
+                  <div key={`${col.sistema}|${col.nombre}`} className={cx("rounded-2xl border p-4", col.excede ? "border-bad/30 bg-bad-soft/40" : "border-line")}>
                     <div className="flex items-center justify-between gap-2">
-                      <div className="font-semibold">{col.nombre}</div>
+                      <div className="font-semibold">
+                        {col.nombre} {d.hayLosa && d.hayRadiadores && <span className="text-xs font-normal text-muted">· {col.sistema === "losa" ? "losa" : "radiadores"}</span>}
+                      </div>
                       <Badge tone={col.excede ? "bad" : "ok"}>
                         {col.salidas}/{p.salidasPorColector} salidas
                       </Badge>
@@ -160,6 +230,7 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
                       />
                     </div>
                     <div className="mt-2 text-xs text-muted">{col.ambientes.join(" · ")}</div>
+                    {fisicos.length > 0 && <div className="mt-1 text-xs text-ink-soft">→ {fisicos.map((f) => f.nombre).join(" + ")}</div>}
                     {col.excede && <p className="mt-2 text-xs font-medium text-bad">Supera las salidas máximas: pasá algunos ambientes a otro colector en el paso Ambientes.</p>}
                     <div className="relative mt-3">
                       <MapPin className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-muted" />
@@ -210,13 +281,14 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
       <Guia g={GUIAS.generador} />
       <div className="grid gap-5 lg:grid-cols-2">
         <Card>
-          <CardHeader icon={<Flame className="size-[18px]" />} title="Equipo generador (§5)" subtitle="Se elige por la potencia total. Verificá la potencia real en la tabla del fabricante." />
+          <CardHeader icon={<Flame className="size-[18px]" />} title="Equipo generador (§5)" subtitle="Se elige por la potencia. Verificá la potencia real en la tabla del fabricante." />
           <div className="space-y-4 p-5 sm:p-6">
             <div className="rounded-2xl bg-cream p-4">
               <div className="text-xs font-medium text-muted">Potencia total estimada</div>
               <div className="num mt-0.5 font-display text-3xl font-semibold tracking-tight">{num(d.requeridoKw, 1)} kW</div>
               <div className="mt-0.5 text-xs text-muted">
-                {num(d.m2)} m² × {cfg.demandaWm2} W/m²{p.margenGenerador ? ` + ${p.margenGenerador}% de margen` : ""}
+                {[d.hayLosa ? `${num(d.m2Losa)} m² × ${cfg.demandaWm2} W/m²` : "", d.hayRadiadores ? `${num(d.m2Radiadores)} m² × ${cfg.demandaRadiadoresWm2} W/m²` : ""].filter(Boolean).join(" + ")}
+                {p.margenGenerador ? ` + ${p.margenGenerador}% de margen` : ""}
               </div>
             </div>
             <Segmented
@@ -227,6 +299,19 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
                 { value: "caldera", label: "Caldera a gas", sub: "de condensación" },
               ]}
             />
+            {cfg.generador === "bomba" && (
+              <Field label="Alimentación eléctrica" hint="Con 'Las dos' el presupuesto muestra calefacción monofásica y trifásica como alternativas.">
+                <Segmented
+                  value={cfg.fase}
+                  onChange={(v) => setCfg({ fase: v, generadorElegido: "" })}
+                  opciones={[
+                    { value: "mono", label: "Monofásica" },
+                    { value: "tri", label: "Trifásica" },
+                    { value: "ambas", label: "Las dos" },
+                  ]}
+                />
+              </Field>
+            )}
             <Field label="Equipo">
               <Select value={cfg.generadorElegido} onChange={(e) => setCfg({ generadorElegido: e.target.value })}>
                 <option value="">Automático: el más chico que alcanza</option>
@@ -237,20 +322,31 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
                 ))}
               </Select>
             </Field>
-            {d.generador ? (
-              <div className={cx("flex items-start gap-2.5 rounded-xl p-3 text-sm", d.generadorAlcanza ? "bg-ok-soft" : "bg-bad-soft")}>
-                {d.generadorAlcanza ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" />}
-                <div>
-                  <div className="font-medium">{d.generador.nombre}</div>
-                  <div className="text-xs text-ink-soft">
-                    {d.generadorAlcanza
-                      ? `Entrega ${d.generador.potenciaKw} kW para ${num(d.requeridoKw, 1)} kW necesarios.`
-                      : `No alcanza: entrega ${d.generador.potenciaKw} kW y se necesitan ${num(d.requeridoKw, 1)} kW. Sumá un equipo más grande al catálogo.`}
+            {d.generadores.length ? (
+              d.generadores.map((g, i) => (
+                <div key={i} className={cx("flex items-start gap-2.5 rounded-xl p-3 text-sm", g.alcanza ? "bg-ok-soft" : "bg-bad-soft")}>
+                  {g.alcanza ? <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-ok" /> : <AlertTriangle className="mt-0.5 size-4 shrink-0 text-bad" />}
+                  <div>
+                    {g.sistema !== "todo" && <div className="text-xs font-medium text-muted">Para {g.sistema === "losa" ? "la losa radiante" : "los radiadores"}</div>}
+                    <div className="font-medium">
+                      {g.cantidad > 1 ? `${g.cantidad} × ` : ""}
+                      {g.item?.nombre ?? "Sin equipos en el catálogo"}
+                    </div>
+                    <div className="text-xs text-ink-soft">
+                      {g.item
+                        ? g.alcanza
+                          ? `Entrega ${num((g.item.potenciaKw ?? 0) * g.cantidad, 1)} kW para ${num(g.requeridoKw, 1)} kW necesarios.`
+                          : `No alcanza: entrega ${num((g.item.potenciaKw ?? 0) * g.cantidad, 1)} kW y se necesitan ${num(g.requeridoKw, 1)} kW.`
+                        : "Cargá equipos con su potencia en kW en el Catálogo."}
+                    </div>
                   </div>
                 </div>
-              </div>
+              ))
             ) : (
               <p className="text-sm text-warn">No hay equipos de este tipo en el catálogo. Cargalos con su potencia en kW.</p>
+            )}
+            {d.generadores.length > 1 && (
+              <p className="text-xs text-muted">En obras mixtas va una bomba por sistema: la losa trabaja a 35–40 °C y los radiadores a 55–65 °C.</p>
             )}
           </div>
         </Card>
@@ -271,15 +367,33 @@ export function PasoDiseno({ c, update }: { c: Cotizacion; update: (p: Partial<C
               </div>
             ) : (
               <div className="space-y-4">
+                <Field label="Equipo de agua caliente">
+                  <Segmented
+                    value={cfg.acsTipo}
+                    onChange={(v) => setCfg({ acsTipo: v })}
+                    opciones={[
+                      { value: "monobloc", label: "Monobloc", sub: "tanque incorporado" },
+                      { value: "split", label: "Split", sub: "con acumulador" },
+                      { value: "ambas", label: "Las dos", sub: "como alternativas" },
+                    ]}
+                  />
+                </Field>
+                {cfg.acsTipo === "split" && (
+                  <label className="flex items-center justify-between gap-3 rounded-xl bg-cream px-3 py-2 text-[13px]">
+                    <span>Conectado a un anillo sanitario <span className="text-muted">(suma bomba de recirculación)</span></span>
+                    <Toggle checked={cfg.acsAnillo} onChange={(v) => setCfg({ acsAnillo: v })} />
+                  </label>
+                )}
                 <Field label="Personas que usan agua caliente" hint={`Se calculan ${p.litrosPorPersona} L por persona (ajustable en Directrices).`}>
                   <NumberInput value={cfg.acsPersonas} min={1} onChange={(n) => setCfg({ acsPersonas: Math.round(n) })} suffix="personas" />
                 </Field>
                 <div className={cx("flex items-start gap-2.5 rounded-xl p-3 text-sm", d.acumuladorAlcanza ? "bg-ok-soft" : "bg-bad-soft")}>
                   <Gauge className={cx("mt-0.5 size-4 shrink-0", d.acumuladorAlcanza ? "text-ok" : "text-bad")} />
                   <div>
-                    <div className="font-medium">{d.acumulador?.nombre ?? "Sin acumuladores en el catálogo"}</div>
+                    <div className="font-medium">{d.equipoAcs?.nombre ?? "Sin equipos de ACS en el catálogo"}</div>
+                    {d.acumulador && <div className="font-medium">+ {d.acumulador.nombre}</div>}
                     <div className="text-xs text-ink-soft">
-                      Necesario: {d.litrosAcs} L. Verificá que la bomba de calor sea compatible con el acumulador.
+                      Necesario: {d.litrosAcs} L.{cfg.acsTipo === "ambas" ? " La alternativa split con acumulador se cotiza en el presupuesto." : ""}
                     </div>
                   </div>
                 </div>
@@ -297,11 +411,13 @@ function TablaLosa({
   p,
   setAmb,
   cfgSep,
+  mixto,
 }: {
   d: ReturnType<typeof calcularDiseno>;
   p: { largoMaximo: number; largoObjetivo: number };
   setAmb: (id: string, patch: Partial<Ambiente>) => void;
   cfgSep: number;
+  mixto: boolean;
 }) {
   const tot = d.metricas;
   return (
@@ -315,8 +431,8 @@ function TablaLosa({
         {[
           { k: "Circuitos", v: String(tot.circuitos) },
           { k: "Metros de caño", v: `${num(tot.metrosCano, 0)} m` },
-          { k: "Colectores", v: String(tot.colectores) },
-          { k: "Potencia", v: `${num(d.potenciaW / 1000, 1)} kW`, hide: true },
+          { k: "Colectores", v: String(d.colectores.filter((x) => x.sistema === "losa").length) },
+          { k: "Potencia", v: `${num((d.m2Losa * d.config.demandaWm2) / 1000, 1)} kW`, hide: true },
         ].map((x) => (
           <div key={x.k} className={cx("rounded-2xl bg-cream px-3.5 py-3", x.hide && "hidden sm:block")}>
             <div className="text-[11.5px] text-muted">{x.k}</div>
@@ -346,8 +462,13 @@ function TablaLosa({
                   <td className="px-2 py-2.5">
                     <div className="font-medium">{l.nombre}</div>
                     <div className="text-xs text-muted">
-                      {l.colector} · {l.sector}
+                      {l.nivel} · {l.colector} · {l.sector}
                     </div>
+                    {mixto && (
+                      <button onClick={() => setAmb(l.ambienteId, { sistema: "radiadores" })} className="text-xs text-ember-700 hover:underline">
+                        Pasar a radiadores
+                      </button>
+                    )}
                     {l.alerta && <div className="mt-0.5 text-xs text-bad">{l.alerta}</div>}
                   </td>
                   <td className="num px-2 py-2.5 text-right">{num(l.area)}</td>
@@ -389,7 +510,15 @@ function TablaLosa({
   );
 }
 
-function TablaRadiadores({ d }: { d: ReturnType<typeof calcularDiseno> }) {
+function TablaRadiadores({
+  d,
+  setAmb,
+  mixto,
+}: {
+  d: ReturnType<typeof calcularDiseno>;
+  setAmb: (id: string, patch: Partial<Ambiente>) => void;
+  mixto: boolean;
+}) {
   const tot = d.metricas;
   const w = d.modeloRadiador?.wPorSeccion ?? 0;
   return (
@@ -397,7 +526,7 @@ function TablaRadiadores({ d }: { d: ReturnType<typeof calcularDiseno> }) {
       <CardHeader
         icon={<Layers className="size-[18px]" />}
         title="Radiadores por ambiente (§4.1 – §4.4)"
-        subtitle={`Secciones = potencia ÷ ${w || "?"} W, redondeando para arriba. Los de más de 12 secciones se dividen.`}
+        subtitle={`Secciones = potencia ÷ ${w || "?"} W, redondeando para arriba. Los de más de 12 secciones se dividen. Los W por sección son aproximados.`}
       />
       <div className="grid grid-cols-3 gap-3 px-5 pt-4 sm:px-6">
         {[
@@ -428,7 +557,14 @@ function TablaRadiadores({ d }: { d: ReturnType<typeof calcularDiseno> }) {
               <tr key={r.ambienteId} className="border-t border-line/70">
                 <td className="px-2 py-2.5">
                   <div className="font-medium">{r.nombre}</div>
-                  <div className="text-xs text-muted">{r.sector}</div>
+                  <div className="text-xs text-muted">
+                    {r.nivel} · {r.sector}
+                  </div>
+                  {mixto && (
+                    <button onClick={() => setAmb(r.ambienteId, { sistema: "losa" })} className="text-xs text-ember-700 hover:underline">
+                      Pasar a losa
+                    </button>
+                  )}
                 </td>
                 <td className="num px-2 py-2.5 text-right">{num(r.area)}</td>
                 <td className="num px-2 py-2.5 text-right">{num(r.potenciaW, 0)} W</td>

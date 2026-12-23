@@ -15,7 +15,7 @@ import { Button, Empty, toast } from "@/components/ui";
 import { analizarPlano, type Progreso } from "@/lib/ia";
 import { useHydrated, useStore } from "@/lib/store";
 import type { Cotizacion } from "@/lib/types";
-import { calcularTotales } from "@/lib/calc";
+import { totalTrabajos } from "@/lib/calc";
 import { cx, money } from "@/lib/util";
 
 // Siguen el orden del procedimiento: plano → ambientes → diseño → presupuesto → verificación.
@@ -41,7 +41,6 @@ export default function CotizacionPage() {
   const hidratado = useHydrated();
   const c = useStore((s) => s.cotizaciones.find((x) => x.id === id));
   const actualizar = useStore((s) => s.actualizarCotizacion);
-  const ivaPct = useStore((s) => s.ajustes.iva);
   const moneda = useStore((s) => s.ajustes.moneda);
   const [paso, setPaso] = useState<number | null>(null);
   const [progreso, setProgreso] = useState<Progreso | null>(null);
@@ -197,7 +196,7 @@ export default function CotizacionPage() {
             {p === 4 && (
               <div className="text-center leading-tight lg:hidden">
                 <div className="text-[11px] text-muted">Total</div>
-                <div className="num font-display text-[15px] font-semibold">{money(calcularTotales(c, ivaPct).total, moneda)}</div>
+                <div className="num font-display text-[15px] font-semibold">{money(totalTrabajos(c), moneda)}</div>
               </div>
             )}
             {p < ULTIMO && (

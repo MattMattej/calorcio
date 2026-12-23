@@ -77,21 +77,14 @@ export default function AjustesPage() {
               <Field label="Nombre comercial">
                 <Input value={ajustes.empresa.nombre} onChange={(ev) => e({ nombre: ev.target.value })} />
               </Field>
-              <Field label="Responsable" hint="Firma los mails">
+              <Field label="Responsable" hint="Firma el presupuesto y los mails">
                 <Input value={ajustes.empresa.responsable} onChange={(ev) => e({ responsable: ev.target.value })} />
               </Field>
               <Field label="Razón social">
                 <Input value={ajustes.empresa.razonSocial} onChange={(ev) => e({ razonSocial: ev.target.value })} />
               </Field>
-              <Field label="CUIT">
+              <Field label="RUT">
                 <Input value={ajustes.empresa.cuit} onChange={(ev) => e({ cuit: ev.target.value })} />
-              </Field>
-              <Field label="Condición IVA">
-                <Select value={ajustes.empresa.condicionIva} onChange={(ev) => e({ condicionIva: ev.target.value })}>
-                  <option>Responsable Inscripto</option>
-                  <option>Monotributo</option>
-                  <option>Exento</option>
-                </Select>
               </Field>
               <Field label="Teléfono">
                 <Input value={ajustes.empresa.telefono} onChange={(ev) => e({ telefono: ev.target.value })} />
@@ -102,8 +95,14 @@ export default function AjustesPage() {
               <Field label="Web">
                 <Input value={ajustes.empresa.web} onChange={(ev) => e({ web: ev.target.value })} />
               </Field>
-              <Field label="Dirección" className="sm:col-span-2">
+              <Field label="Dirección">
                 <Input value={ajustes.empresa.direccion} onChange={(ev) => e({ direccion: ev.target.value })} />
+              </Field>
+              <Field label="Ciudad" hint="Para la fecha del presupuesto">
+                <Input value={ajustes.ciudad} onChange={(ev) => a({ ciudad: ev.target.value })} />
+              </Field>
+              <Field label="Renglones del membrete (uno por línea)" className="sm:col-span-2">
+                <Textarea value={ajustes.encabezado} onChange={(ev) => a({ encabezado: ev.target.value })} rows={3} />
               </Field>
             </div>
           </Card>
@@ -114,8 +113,8 @@ export default function AjustesPage() {
               <div className="grid grid-cols-3 gap-3">
                 <Field label="Moneda">
                   <Select value={ajustes.moneda} onChange={(ev) => a({ moneda: ev.target.value })}>
-                    <option value="ARS">Pesos</option>
                     <option value="USD">Dólares</option>
+                    <option value="UYU">Pesos uruguayos</option>
                   </Select>
                 </Field>
                 <Field label="IVA">
@@ -125,8 +124,19 @@ export default function AjustesPage() {
                   <NumberInput value={ajustes.validezDias} min={1} onChange={(n) => a({ validezDias: n })} suffix="días" />
                 </Field>
               </div>
-              <Field label="Condiciones (salen al pie del reporte)">
-                <Textarea value={ajustes.condiciones} onChange={(ev) => a({ condiciones: ev.target.value })} rows={5} />
+              <div className="grid grid-cols-2 gap-3">
+                <Field label="Margen sobre materiales" hint="Para el precio sugerido de cada trabajo">
+                  <NumberInput value={ajustes.margen} min={0} onChange={(n) => a({ margen: n })} suffix="%" />
+                </Field>
+                <Field label="Redondear precios a">
+                  <NumberInput value={ajustes.redondeo} min={1} onChange={(n) => a({ redondeo: n })} suffix={ajustes.moneda} />
+                </Field>
+              </div>
+              <Field label="Condiciones de pago">
+                <Input value={ajustes.condicionesPago} onChange={(ev) => a({ condicionesPago: ev.target.value })} />
+              </Field>
+              <Field label="Notas al presupuesto (una por línea; empezá con - para un sub-ítem)">
+                <Textarea value={ajustes.condiciones} onChange={(ev) => a({ condiciones: ev.target.value })} rows={10} />
               </Field>
             </div>
           </Card>

@@ -19,7 +19,7 @@ import {
 } from "@/components/ui";
 import { GRUPO_LABEL, GRUPOS, precioEfectivo } from "@/lib/calc";
 import { useHydrated, useStore } from "@/lib/store";
-import type { CatalogItem, Distribuidor, GrupoPresupuesto, TipoEquipo } from "@/lib/types";
+import type { CatalogItem, Distribuidor, Fase, GrupoPresupuesto, TipoEquipo } from "@/lib/types";
 
 const TIPO_LABEL: Record<TipoEquipo, string> = {
   "": "No es un equipo",
@@ -27,7 +27,11 @@ const TIPO_LABEL: Record<TipoEquipo, string> = {
   bomba: "Bomba de calor",
   caldera: "Caldera (solo calefacción)",
   "caldera-mixta": "Caldera mixta (calefacción + ACS)",
-  acumulador: "Acumulador de ACS",
+  colector: "Colector de losa (por vías)",
+  "colector-rad": "Colector de radiadores (por vías)",
+  "acs-monobloc": "Bomba de calor ACS monobloc (con tanque)",
+  "acs-bomba": "Bomba de calor ACS split",
+  acumulador: "Tanque acumulador de ACS",
 };
 import { cx, fecha, money, uid } from "@/lib/util";
 
@@ -59,32 +63,48 @@ export default function Catalogo() {
 
   const sincronizar = async () => {
     setSincronizando(true);
+    toast("Leyendo las tiendas de los distribuidores… tarda menos de un minuto", "neutral");
     try {
+      const codigos: Record<string, string[]> = {};
+      for (const it of catalogo) for (const [dist, cod] of Object.entries(it.codigos ?? {})) if (cod) (codigos[dist] ??= []).push(cod);
+      if (!Object.keys(codigos).length) {
+        toast("Ningún ítem tiene código de distribuidor cargado", "neutral");
+        return;
+      }
       const r = await fetch("/api/prices/sync", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ distribuidores }),
+        body: JSON.stringify({ codigos }),
       });
-      const j = (await r.json()) as { resultados: Record<string, { sku: string; precio: number }[]>; sinAdaptador: string[] };
+      if (!r.ok) throw new Error(String(r.status));
+      const j = (await r.json()) as { resultados: Record<string, Record<string, number>>; errores: Record<string, string> };
       let n = 0;
+      let faltan = 0;
       const ahora = new Date().toISOString();
       const nuevo = catalogo.map((it) => {
         const precios = { ...it.precios };
         let cambio = false;
-        for (const [dist, filas] of Object.entries(j.resultados)) {
-          const f = filas.find((x) => x.sku.toLowerCase() === it.sku.toLowerCase());
-          if (f) {
-            precios[dist] = f.precio;
-            cambio = true;
-            n++;
+        for (const [dist, cod] of Object.entries(it.codigos ?? {})) {
+          const tabla = j.resultados[dist];
+          if (!tabla || !cod) continue;
+          const p = tabla[cod];
+          if (!(p > 0)) {
+            faltan++;
+            continue;
           }
+          const v = Math.round(p * (it.factores?.[dist] ?? 1) * 100) / 100;
+          if (v !== precios[dist]) n++;
+          precios[dist] = v;
+          cambio = true;
         }
         return cambio ? { ...it, precios, actualizado: ahora } : it;
       });
-      if (n) set({ catalogo: nuevo });
-      if (j.sinAdaptador.length)
-        toast(`Todavía no está conectada la web de: ${j.sinAdaptador.join(", ")}. Mientras tanto, importá la lista de precios.`, "neutral");
-      else toast(`${n} precios actualizados`);
+      set({ catalogo: nuevo });
+      const errs = Object.keys(j.errores ?? {}).map((id) => distribuidores.find((d) => d.id === id)?.nombre ?? id);
+      toast(
+        `${n ? `${n} precios cambiaron` : "Precios al día, sin cambios"}${faltan ? ` · ${faltan} códigos sin precio en la web` : ""}${errs.length ? ` · no se pudo leer: ${errs.join(", ")}` : ""}`,
+        errs.length ? "bad" : undefined,
+      );
     } catch {
       toast("No se pudo actualizar", "bad");
     } finally {
@@ -387,13 +407,16 @@ function EditarItem({
           <Input value={it.nombre} onChange={(e) => s({ nombre: e.target.value })} autoFocus={esNuevo} />
         </Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="Código / SKU">
+          <Field label="Código interno">
             <Input value={it.sku} onChange={(e) => s({ sku: e.target.value })} />
           </Field>
           <Field label="Categoría">
             <Input value={it.categoria} onChange={(e) => s({ categoria: e.target.value })} />
           </Field>
         </div>
+        <Field label="Marca" hint="Sale en la ficha técnica del presupuesto">
+          <Input value={it.marca ?? ""} onChange={(e) => s({ marca: e.target.value })} />
+        </Field>
         <Field label="Va en el presupuesto como" hint="Categoría del presupuesto (procedimiento §8).">
           <Select value={it.grupo} onChange={(e) => s({ grupo: e.target.value as GrupoPresupuesto })}>
             {GRUPOS.map((g) => (
@@ -423,14 +446,34 @@ function EditarItem({
               </Field>
             </div>
           )}
-          {(it.tipoEquipo === "bomba" || it.tipoEquipo === "caldera" || it.tipoEquipo === "caldera-mixta") && (
-            <Field label="Potencia térmica útil" hint="En las condiciones de diseño" className="mt-3">
-              <NumberInput value={it.potenciaKw ?? 0} min={0} suffix="kW" onChange={(n) => s({ potenciaKw: n })} />
-            </Field>
+          {(it.tipoEquipo === "bomba" || it.tipoEquipo === "caldera" || it.tipoEquipo === "caldera-mixta" || it.tipoEquipo === "acs-bomba") && (
+            <div className="mt-3 grid grid-cols-2 gap-3">
+              <Field label="Potencia térmica útil" hint="En las condiciones de diseño">
+                <NumberInput value={it.potenciaKw ?? 0} min={0} suffix="kW" onChange={(n) => s({ potenciaKw: n })} />
+              </Field>
+              {it.tipoEquipo === "bomba" && (
+                <Field label="Conexión eléctrica">
+                  <Select value={it.fase ?? "mono"} onChange={(e) => s({ fase: e.target.value as Fase })}>
+                    <option value="mono">Monofásica</option>
+                    <option value="tri">Trifásica</option>
+                  </Select>
+                </Field>
+              )}
+              {it.tipoEquipo === "acs-bomba" && (
+                <Field label="Para tanques de hasta" hint="Litros">
+                  <NumberInput value={it.litros ?? 0} min={0} suffix="L" onChange={(n) => s({ litros: n })} />
+                </Field>
+              )}
+            </div>
           )}
-          {it.tipoEquipo === "acumulador" && (
+          {(it.tipoEquipo === "acumulador" || it.tipoEquipo === "acs-monobloc") && (
             <Field label="Capacidad" className="mt-3">
               <NumberInput value={it.litros ?? 0} min={0} suffix="L" onChange={(n) => s({ litros: n })} />
+            </Field>
+          )}
+          {(it.tipoEquipo === "colector" || it.tipoEquipo === "colector-rad") && (
+            <Field label="Vías (salidas)" className="mt-3">
+              <NumberInput value={it.salidas ?? 0} min={0} onChange={(n) => s({ salidas: n })} />
             </Field>
           )}
         </div>
@@ -451,6 +494,24 @@ function EditarItem({
             {distribuidores.map((d) => (
               <Field key={d.id} label={d.nombre}>
                 <NumberInput value={it.precios[d.id] ?? 0} min={0} prefix="$" onChange={(n) => s({ precios: { ...it.precios, [d.id]: n } })} />
+              </Field>
+            ))}
+            {distribuidores.map((d) => (
+              <Field key={`cod-${d.id}`} label={`Código en ${d.nombre}`} hint="Para actualizar el precio desde la web">
+                <Input
+                  value={it.codigos?.[d.id] ?? ""}
+                  onChange={(e) => s({ codigos: { ...(it.codigos ?? {}), [d.id]: e.target.value.trim() } })}
+                  placeholder="—"
+                />
+              </Field>
+            ))}
+            {distribuidores.map((d) => (
+              <Field key={`fac-${d.id}`} label={`Multiplicador (${d.nombre})`} hint={`Artículos de la web que hacen 1 ${it.unidadVenta}`}>
+                <NumberInput
+                  value={it.factores?.[d.id] ?? 1}
+                  min={0}
+                  onChange={(n) => s({ factores: { ...(it.factores ?? {}), [d.id]: n || 1 } })}
+                />
               </Field>
             ))}
             <Field label="Usar precio de">

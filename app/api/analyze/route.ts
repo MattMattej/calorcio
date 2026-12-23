@@ -5,7 +5,7 @@ import type { Analisis, ConfigInstalacion, ParametrosCalculo } from "@/lib/types
 export const maxDuration = 300;
 
 interface Body {
-  paginas: { fileId: string; pagina: number; texto: string }[];
+  paginas: { fileId: string; pagina: number; archivo?: string; texto: string }[];
   instrucciones: string;
   directrices: string;
   parametros: ParametrosCalculo;
@@ -113,6 +113,7 @@ export async function POST(req: Request) {
       calefaccionar: a.calefaccionar,
       sector: a.sector,
       colector: a.colector,
+      sistema: "",
       distanciaColector: Math.max(0, a.distancia_colector_m || 0),
       separacionCm: 0,
       tipoPiso: a.tipo_piso,

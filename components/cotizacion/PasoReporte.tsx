@@ -1,62 +1,76 @@
 "use client";
 
-import { CheckCircle2, Copy, Download, FileText, Loader2, Mail, RotateCcw, Share2 } from "lucide-react";
+import { CheckCircle2, Copy, Download, FileText, Loader2, Mail, PenLine, RotateCcw, Share2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Button, Card, CardHeader, Field, Input, Textarea, toast, Toggle } from "@/components/ui";
 import type { OpcionesReporte } from "@/components/report/QuoteDocument";
 import { Guia, GUIAS } from "@/components/Guia";
 import { Revision } from "./Revision";
-import { calcularTotales } from "@/lib/calc";
+import { calcularDiseno, generarTrabajos, precioTrabajo } from "@/lib/calc";
+import { generarTextos } from "@/lib/textos";
 import { useStore } from "@/lib/store";
-import type { Cotizacion } from "@/lib/types";
+import type { Cotizacion, SeccionTexto, Trabajo } from "@/lib/types";
 import { paginasComoImagen } from "@/lib/pdf";
 import { cx, money, plantilla } from "@/lib/util";
 
-async function generarPdf(c: Cotizacion, opciones: OpcionesReporte) {
+async function generarPdf(c: Cotizacion, trabajos: Trabajo[], textos: SeccionTexto[], opciones: OpcionesReporte) {
   const [{ pdf }, { QuoteDocument }] = await Promise.all([
     import("@react-pdf/renderer"),
     import("@/components/report/QuoteDocument"),
   ]);
   const { ajustes, parametros, catalogo } = useStore.getState();
-  return pdf(<QuoteDocument c={c} ajustes={ajustes} parametros={parametros} catalogo={catalogo} opciones={opciones} />).toBlob();
+  const diseno = calcularDiseno(c, parametros, catalogo);
+  return pdf(<QuoteDocument c={c} ajustes={ajustes} diseno={diseno} trabajos={trabajos} textos={textos} opciones={opciones} />).toBlob();
 }
 
 export function PasoReporte({ c, update }: { c: Cotizacion; update: (p: Partial<Cotizacion>) => void }) {
   const ajustes = useStore((s) => s.ajustes);
-  const [opciones, setOpciones] = useState<OpcionesReporte>({ detalleAmbientes: true, preciosUnitarios: true, detalleTecnico: true });
+  const parametros = useStore((s) => s.parametros);
+  const catalogo = useStore((s) => s.catalogo);
+  const reglas = useStore((s) => s.reglas);
+  const [opciones, setOpciones] = useState<OpcionesReporte>({ anexoTecnico: false, anexoMateriales: false });
   const [url, setUrl] = useState<string | null>(null);
   const [blob, setBlob] = useState<Blob | null>(null);
   const [generando, setGenerando] = useState(true);
   const [paginas, setPaginas] = useState<string[]>([]);
   const urlRef = useRef<string | null>(null);
 
-  const t = calcularTotales(c, ajustes.iva);
+  const diseno = useMemo(() => calcularDiseno(c, parametros, catalogo), [c, parametros, catalogo]);
+  const trabajos = useMemo(() => generarTrabajos(c, reglas, catalogo, parametros, ajustes), [c, reglas, catalogo, parametros, ajustes]);
+  // Los textos se arman solos a partir del diseño; si se editan, quedan guardados en la cotización.
+  const textosAuto = useMemo(() => generarTextos(c, diseno), [c, diseno]);
+  const editados = (c.textos ?? []).length > 0;
+  const textos = editados ? c.textos : textosAuto;
+  const editarTexto = (i: number, patch: Partial<SeccionTexto>) =>
+    update({ textos: textos.map((t, j) => (j === i ? { ...t, ...patch } : t)) });
+
+  const total = trabajos.filter((t) => t.incluir && t.tipo === "incluido").reduce((s, t) => s + precioTrabajo(t), 0);
   const vars = useMemo(
     () => ({
       cliente: c.cliente.split(" ")[0] || "",
       clienteCompleto: c.cliente,
       obra: c.obra || "tu obra",
       numero: c.numero,
-      total: money(t.total, ajustes.moneda),
+      total: money(c.aplicarIva ? total * (1 + ajustes.iva / 100) : total, ajustes.moneda),
       iva: c.aplicarIva ? "IVA incluido" : "más IVA",
       validez: String(ajustes.validezDias),
       empresa: ajustes.empresa.nombre,
       responsable: ajustes.empresa.responsable,
-      fecha: new Date().toLocaleDateString("es-AR"),
+      fecha: new Date().toLocaleDateString("es-UY"),
     }),
-    [c, t.total, ajustes],
+    [c, total, ajustes],
   );
   const asuntoBase = plantilla(ajustes.asuntoMail, vars);
   const cuerpoBase = plantilla(ajustes.plantillaMail, vars);
   const [asunto, setAsunto] = useState(asuntoBase);
   const [cuerpo, setCuerpo] = useState(cuerpoBase);
 
-  const nombreArchivo = `Cotizacion-${c.numero}${c.obra ? "-" + c.obra.replace(/[^\w\sáéíóúñÁÉÍÓÚÑ-]/g, "").trim().replace(/\s+/g, "-") : ""}.pdf`;
+  const nombreArchivo = `Presupuesto-${c.numero}${c.obra ? "-" + c.obra.replace(/[^\w\sáéíóúñÁÉÍÓÚÑ-]/g, "").trim().replace(/\s+/g, "-") : ""}.pdf`;
 
   const regenerar = useCallback(async () => {
     setGenerando(true);
     try {
-      const b = await generarPdf(c, opciones);
+      const b = await generarPdf(c, trabajos, textos, opciones);
       if (urlRef.current) URL.revokeObjectURL(urlRef.current);
       const u = URL.createObjectURL(b);
       urlRef.current = u;
@@ -69,7 +83,7 @@ export function PasoReporte({ c, update }: { c: Cotizacion; update: (p: Partial<
     } finally {
       setGenerando(false);
     }
-  }, [c, opciones]);
+  }, [c, trabajos, textos, opciones]);
 
   useEffect(() => {
     const id = setTimeout(regenerar, 250);
@@ -116,6 +130,44 @@ export function PasoReporte({ c, update }: { c: Cotizacion; update: (p: Partial<
     <div className="space-y-5">
     <Guia g={GUIAS.revision} />
     <Revision c={c} update={update} />
+    <Card>
+      <CardHeader
+        icon={<PenLine className="size-[18px]" />}
+        title="Textos del presupuesto"
+        subtitle={editados ? "Editados a mano para esta cotización." : "Se arman solos con el diseño. Si cambiás algo, quedan fijos."}
+        action={
+          editados && (
+            <Button size="sm" variant="ghost" icon={<RotateCcw className="size-4" />} onClick={() => update({ textos: [] })}>
+              Volver a generar
+            </Button>
+          )
+        }
+      />
+      <div className="space-y-4 p-5 sm:p-6">
+        {textos.length === 0 && <p className="text-[14px] text-muted">Todavía no hay ambientes para calefaccionar.</p>}
+        {textos.map((t, i) => (
+          <details key={t.clave} className="group rounded-2xl border border-line p-4 open:bg-sand/40">
+            <summary className="cursor-pointer select-none text-[14px] font-semibold">{t.titulo}</summary>
+            <div className="mt-3 space-y-3">
+              <Field label="Título">
+                <Input value={t.titulo} onChange={(e) => editarTexto(i, { titulo: e.target.value })} />
+              </Field>
+              <Field label="Texto (dejá una línea en blanco entre párrafos)">
+                <Textarea value={t.texto} rows={8} className="text-[14px]" onChange={(e) => editarTexto(i, { texto: e.target.value })} />
+              </Field>
+              <Field label="Ficha técnica (una línea por dato)">
+                <Textarea
+                  value={t.ficha.join("\n")}
+                  rows={Math.max(2, t.ficha.length)}
+                  className="text-[14px]"
+                  onChange={(e) => editarTexto(i, { ficha: e.target.value.split("\n") })}
+                />
+              </Field>
+            </div>
+          </details>
+        ))}
+      </div>
+    </Card>
     <div className="grid gap-5 lg:grid-cols-[1fr_400px] lg:items-start">
       {/* Vista previa */}
       <Card className="overflow-hidden">
@@ -126,9 +178,8 @@ export function PasoReporte({ c, update }: { c: Cotizacion; update: (p: Partial<
           action={generando && <Loader2 className="size-4 animate-spin text-muted" />}
         />
         <div className="flex flex-wrap gap-x-6 gap-y-2 px-5 pt-4 sm:px-6">
-          <Toggle checked={opciones.detalleAmbientes} onChange={(v) => setOpciones((o) => ({ ...o, detalleAmbientes: v }))} label="Detalle de ambientes" />
-          <Toggle checked={opciones.detalleTecnico} onChange={(v) => setOpciones((o) => ({ ...o, detalleTecnico: v }))} label="Detalle técnico" />
-          <Toggle checked={opciones.preciosUnitarios} onChange={(v) => setOpciones((o) => ({ ...o, preciosUnitarios: v }))} label="Precios de cada material" />
+          <Toggle checked={opciones.anexoTecnico} onChange={(v) => setOpciones((o) => ({ ...o, anexoTecnico: v }))} label="Anexo técnico (circuitos, radiadores)" />
+          <Toggle checked={opciones.anexoMateriales} onChange={(v) => setOpciones((o) => ({ ...o, anexoMateriales: v }))} label="Anexo con lista de materiales" />
         </div>
         <div className="p-4 sm:p-5">
           <div className="relative max-h-[78dvh] space-y-4 overflow-y-auto rounded-2xl bg-sand/60 p-3 sm:p-5">

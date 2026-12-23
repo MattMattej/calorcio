@@ -11,3 +11,7 @@ public/pdf.worker.min.mjs
 
 .vercel
 .env*
+
+# planos y presupuestos reales de clientes: no subir
+/files example/
+/data/

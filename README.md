@@ -4,11 +4,11 @@ Cotizador de sistemas de calefacción (losa radiante o radiadores, con bomba de 
 
 ## Cómo funciona: 5 pasos, cada uno con su guía "Cómo se hace"
 
-1. **Plano**: se sube el PDF. pdf.js genera las miniaturas, saca el texto y arma imágenes de las hojas elegidas.
+1. **Plano**: se suben uno o varios PDF (ej: planta baja y planta alta en archivos separados); se toman como una sola obra. pdf.js genera las miniaturas, saca el texto y arma imágenes de las hojas elegidas.
 2. **Ambientes** (§2): cada hoja se sube a OpenAI (`/api/upload`). `gpt-5.5` devuelve ambientes, m², perímetro, uso, sector térmico, colector y distancia estimada, más colectores propuestos con su ubicación (§3.5). Todo es editable.
-3. **Diseño** (§3–§6): `lib/calc.ts` → `calcularDiseno` calcula circuitos de losa (caño = superficie ÷ separación + ida y vuelta, 80–100 m por circuito) o radiadores (secciones = potencia ÷ W por sección, divididos si pasan de 12), colectores, termostatos, potencia y el generador y acumulador más chicos que alcanzan.
-4. **Presupuesto** (§7–§8): `generarMateriales` aplica las reglas (con su condición: solo losa, solo radiadores, etc.) y suma los equipos elegidos. Se agrupa por categoría: sistema, generador, ACS, complementarios, mano de obra y servicios.
-5. **Revisión** (§9–§10): checklist de los puntos de verificación (los automáticos se tildan solos), PDF del presupuesto con resumen técnico, y mail.
+3. **Diseño** (§3–§6): `lib/calc.ts` → `calcularDiseno` calcula circuitos de losa (caño = superficie ÷ separación + ida y vuelta, 80–100 m por circuito) o radiadores (secciones = potencia ÷ W por sección, divididos si pasan de 12), colectores físicos por vías, termostatos, potencia y los equipos que alcanzan. Una obra puede ser **mixta** (losa en una planta, radiadores en otra, con una bomba por sistema).
+4. **Presupuesto** (§7–§8): `generarMateriales` aplica las reglas y suma los equipos. Después `generarTrabajos` arma los **precios de los trabajos** como en los presupuestos de la empresa: costo de materiales × (1 + margen) + mano de obra, redondeado. Las alternativas (monofásica / trifásica, ACS sin o con anillo) y los opcionales (sectorización, espuma) se calculan rearmando el diseño con esa variante.
+5. **Revisión** (§9–§10): checklist, textos del presupuesto (`lib/textos.ts`, editables) y PDF con el formato de la empresa: membrete, textos por sistema, precios en USD + IVA con el importe en letras, plazo, forma de pago y notas. Anexos técnico y de materiales opcionales.
 
 La IA solo lee el plano; las cantidades las calcula código determinístico y cada línea explica su cuenta.
 
@@ -20,8 +20,10 @@ La IA solo lee el plano; las cantidades las calcula código determinístico y ca
 | Procedimiento (manual) | `content/procedimiento.md` |
 | Criterios propios para la IA | En la app: **Directrices → Criterios propios**. Prompt base (procedimiento §2 y §3.5) en `lib/prompt.ts` |
 | Datos técnicos de equipos (W por sección, kW, litros) | En la app: **Catálogo → editar ítem → Tipo de equipo** |
-| Catálogo y precios | En la app: **Catálogo** (se puede importar desde Excel). Valores iniciales en `lib/defaults.ts` |
-| Actualización automática desde las webs | `app/api/prices/sync/route.ts`: un adaptador por distribuidor |
+| Catálogo (productos reales y su código en cada distribuidor) | `lib/catalogo-base.ts`. En la app: **Catálogo** |
+| Precios iniciales | `lib/precios-iniciales.json`, generado con `npm run precios` + `npm run catalogo` |
+| Actualización desde las webs | Botón **Actualizar precios** del Catálogo → `app/api/prices/sync/route.ts` → lectores en `lib/distribuidores.ts` |
+| Margen, redondeo, notas y forma de pago | En la app: **Ajustes** |
 | Formato del PDF | `components/report/QuoteDocument.tsx` |
 | Texto del mail, datos de la empresa, condiciones | En la app: **Ajustes** |
 
@@ -31,6 +33,16 @@ La IA solo lee el plano; las cantidades las calcula código determinístico y ca
 npm install
 cp .env.example .env.local   # y completar OPENAI_API_KEY
 npm run dev
+```
+
+## Precios de los distribuidores
+
+- **Climatización Integral** (climatizacion.com.uy): WooCommerce; se lee la Store API pública (productos y variantes).
+- **CIR** (tienda.circalefaccion.com): se lee el HTML de cada categoría.
+
+```bash
+npm run precios      # baja las dos tiendas completas a data/distribuidores/*.json (~40 s cada una)
+npm run catalogo     # cruza esos precios con lib/catalogo-base.ts y escribe lib/precios-iniciales.json
 ```
 
 ## Deploy en Vercel

@@ -62,17 +62,23 @@ ${directrices?.trim() || "(ninguno)"}`;
 
 export function promptUsuario(opts: {
   instrucciones: string;
-  paginas: { pagina: number; texto: string }[];
+  paginas: { pagina: number; archivo?: string; texto: string }[];
   catalogo: { sku: string; nombre: string }[];
   previo?: Analisis | null;
   pedido?: string;
 }) {
   const textos = opts.paginas
-    .map((p) => `--- Texto extraído de la hoja ${p.pagina} ---\n${p.texto.slice(0, 12000) || "(la hoja no tiene texto seleccionable: es un escaneo o dibujo)"}`)
+    .map((p) => `--- Texto extraído de la hoja ${p.pagina}${p.archivo ? ` (archivo: ${p.archivo})` : ""} ---\n${p.texto.slice(0, 12000) || "(la hoja no tiene texto seleccionable: es un escaneo o dibujo)"}`)
     .join("\n\n");
   const cat = opts.catalogo.map((c) => `${c.sku}: ${c.nombre}`).join("\n");
 
-  let s = `Te adjunto ${opts.paginas.length} hoja(s) del plano como imágenes, en el mismo orden que el texto extraído.
+  const archivos = new Set(opts.paginas.map((p) => p.archivo?.replace(/, página \d+$/, "")).filter(Boolean));
+  let s = `Te adjunto ${opts.paginas.length} hoja(s) del plano como imágenes, en el mismo orden que el texto extraído.${
+    archivos.size > 1
+      ? `
+Las hojas vienen de ${archivos.size} archivos distintos de la MISMA obra (por ejemplo, una planta por archivo). Usá el nombre del archivo y el rótulo de cada hoja para saber a qué planta corresponde cada ambiente (campo nivel). No dupliques ambientes que aparezcan en más de una hoja.`
+      : ""
+  }
 
 Instrucciones del instalador para esta obra:
 ${opts.instrucciones?.trim() || "(ninguna: analizá todo lo que sea calefaccionable según las directrices)"}

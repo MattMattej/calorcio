@@ -15,6 +15,13 @@ function pdfjs() {
 }
 
 export interface Hoja {
+  /** Número de hoja en toda la cotización (puede haber varios PDFs). */
+  id: number;
+  /** Índice del PDF en la sesión. */
+  doc: number;
+  /** Nombre del archivo del que viene. */
+  archivo: string;
+  /** Página dentro de su PDF. */
   pagina: number;
   ancho: number;
   alto: number;
@@ -42,10 +49,17 @@ async function renderizar(doc: PDFDocumentProxy, n: number, ladoMax: number) {
   return { canvas, base };
 }
 
-export async function miniaturas(doc: PDFDocumentProxy, onHoja: (h: Hoja) => void) {
+export async function miniaturas(
+  doc: PDFDocumentProxy,
+  origen: { doc: number; archivo: string; primerId: number },
+  onHoja: (h: Hoja) => void,
+) {
   for (let i = 1; i <= doc.numPages; i++) {
     const { canvas, base } = await renderizar(doc, i, 520);
     onHoja({
+      id: origen.primerId + i - 1,
+      doc: origen.doc,
+      archivo: origen.archivo,
       pagina: i,
       ancho: base.width,
       alto: base.height,

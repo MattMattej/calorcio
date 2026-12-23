@@ -35,9 +35,9 @@ import { cx, money, num, uid } from "@/lib/util";
 type Filtro = "todas" | "losa" | "radiadores" | "equipos";
 const FILTRO_COND: Record<Filtro, Condicion[] | null> = {
   todas: null,
-  losa: ["losa"],
+  losa: ["losa", "espuma"],
   radiadores: ["radiadores", "colector-radiadores"],
-  equipos: ["siempre", "bomba", "caldera", "acs", "acs-bomba"],
+  equipos: ["siempre", "bomba", "caldera", "acs", "acs-bomba", "acs-split", "acs-anillo", "sectorizado", "sectorizado-bomba"],
 };
 
 const PARAMS: { k: keyof ParametrosCalculo; label: string; hint: string; suffix?: string; ref: string }[] = [
@@ -270,7 +270,7 @@ function Simulador() {
       direccion: "",
       archivo: null,
       instrucciones: "",
-      config: { ...CONFIG_DEFAULT, sistema, generador, acs, demandaWm2: 100 },
+      config: { ...CONFIG_DEFAULT, sistema, generador, acs },
       analisis: { resumen: "", escala: "", ambientes, colectores: [], elementos: [], advertencias: [], preguntas: [] },
       ubicaciones: {},
       materiales: [],
@@ -279,6 +279,8 @@ function Simulador() {
       aplicarIva: false,
       notas: "",
       revision: {},
+      trabajos: [],
+      textos: [],
     };
     const d = calcularDiseno(c, parametros, catalogo);
     const lineas = generarMateriales(c, reglas, catalogo, parametros);
@@ -325,7 +327,12 @@ function Simulador() {
             : `${d.metricas.radiadores} radiadores · ${d.metricas.secciones} secciones`}{" "}
           · {d.colectores.length} colector{d.colectores.length !== 1 ? "es" : ""}
           <br />
-          Equipo: <span className="font-medium text-ink">{d.generador?.nombre ?? "ninguno alcanza"}</span>
+          Equipo:{" "}
+          <span className="font-medium text-ink">
+            {d.generadores.length
+              ? d.generadores.map((g) => (g.item ? `${g.cantidad > 1 ? `${g.cantidad} × ` : ""}${g.item.nombre}` : "ninguno alcanza")).join(" + ")
+              : "ninguno alcanza"}
+          </span>
         </div>
         <div className="divide-y divide-line/70 text-[13px]">
           {res.lineas.map((l) => (

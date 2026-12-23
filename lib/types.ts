@@ -7,10 +7,24 @@ export interface Distribuidor {
 }
 
 /** Categorías del presupuesto (procedimiento, punto 8). */
-export type GrupoPresupuesto = "sistema" | "generador" | "acs" | "complementarios";
+export type GrupoPresupuesto = "sistema" | "generador" | "acs" | "complementarios" | "aislacion";
 
 /** Equipos que el sistema elige solo según el cálculo. */
-export type TipoEquipo = "" | "bomba" | "caldera" | "caldera-mixta" | "acumulador" | "radiador";
+export type TipoEquipo =
+  | ""
+  | "bomba"
+  | "caldera"
+  | "caldera-mixta"
+  | "radiador"
+  | "colector"
+  | "colector-rad"
+  /** Bomba de calor de ACS con tanque incorporado (monobloc). */
+  | "acs-monobloc"
+  /** Bomba de calor de ACS split (va con un acumulador aparte). */
+  | "acs-bomba"
+  | "acumulador";
+
+export type Fase = "mono" | "tri";
 
 export interface CatalogItem {
   id: string;
@@ -33,6 +47,11 @@ export interface CatalogItem {
   descuento: number;
   actualizado: string;
   notas?: string;
+  marca?: string;
+  /** Código del producto en cada distribuidor (para actualizar el precio desde su web). */
+  codigos?: Record<string, string>;
+  /** Cuántas unidades del distribuidor forman una unidad de venta (ej: vende por metro y compramos rollo de 200 m → 200). */
+  factores?: Record<string, number>;
   // Datos técnicos, para que el sistema elija equipos solo:
   tipoEquipo?: TipoEquipo;
   /** Bombas de calor y calderas: potencia térmica útil en kW (en las condiciones de diseño). */
@@ -41,33 +60,51 @@ export interface CatalogItem {
   wPorSeccion?: number;
   /** Radiadores: altura en cm. */
   alturaCm?: number;
-  /** Acumuladores de ACS: capacidad en litros. */
+  /** Acumuladores y bombas de ACS: capacidad en litros (en bombas split: el tanque más grande que atienden). */
   litros?: number;
+  /** Colectores: cantidad de vías (salidas). */
+  salidas?: number;
+  /** Bombas de calor: alimentación eléctrica. */
+  fase?: Fase;
 }
 
 // ---------- Diseño de la instalación ----------
 
 export type Sistema = "losa" | "radiadores";
+/** Mixto: cada ambiente elige losa o radiadores (ej: losa en planta baja y radiadores arriba). */
+export type SistemaObra = Sistema | "mixto";
 export type Generador = "bomba" | "caldera";
 export type Control = "planta" | "sector";
 export type DistribucionRadiadores = "colector" | "ramificado";
 
 export interface ConfigInstalacion {
-  sistema: Sistema;
+  sistema: SistemaObra;
   /** Losa: separación entre caños por defecto, en cm (15 o 20). */
   separacionCm: number;
-  /** W/m² para estimar la potencia. Losa: 75–100. Radiadores: 100. */
+  /** W/m² para estimar la potencia de la losa (75–100, §3.7). */
   demandaWm2: number;
+  /** W/m² para los ambientes con radiadores (100, §4.1). */
+  demandaRadiadoresWm2: number;
   control: Control;
+  /** Con control por planta: cotizar además la sectorización por ambiente como opcional. */
+  ofrecerSectorizacion: boolean;
   /** Radiadores: id del modelo elegido en el catálogo. */
   modeloRadiador: string;
   distribucion: DistribucionRadiadores;
   generador: Generador;
   /** Generador elegido a mano (id de catálogo). Vacío = el sistema elige el más chico que alcance. */
   generadorElegido: string;
+  /** Bomba de calor monofásica, trifásica, o cotizar las dos como alternativas. */
+  fase: Fase | "ambas";
   acs: boolean;
   /** Personas que usan agua caliente (para dimensionar el acumulador). */
   acsPersonas: number;
+  /** ACS con bomba de calor: monobloc (tanque incorporado), split con acumulador, o las dos como alternativas. */
+  acsTipo: "monobloc" | "split" | "ambas";
+  /** ACS split conectada a un anillo sanitario: suma una bomba de recirculación. */
+  acsAnillo: boolean;
+  /** Espuma de alta densidad y malla: incluida, como opcional aparte, o no se cotiza. */
+  espuma: "incluida" | "opcional" | "no";
 }
 
 // ---------- Reglas de materiales ----------
@@ -93,7 +130,12 @@ export type Condicion =
   | "bomba"
   | "caldera"
   | "acs"
-  | "acs-bomba";
+  | "acs-bomba"
+  | "acs-split"
+  | "acs-anillo"
+  | "sectorizado"
+  | "sectorizado-bomba"
+  | "espuma";
 
 export interface Regla {
   id: string;
@@ -149,6 +191,8 @@ export interface Ambiente {
   distanciaColector: number;
   /** Losa: separación propia del ambiente en cm; 0 = la de la obra. */
   separacionCm: number;
+  /** En obras mixtas: losa o radiadores para este ambiente ("" = losa). */
+  sistema: "" | Sistema;
   tipoPiso: string;
   notas: string;
   confianza: Confianza;
@@ -206,6 +250,39 @@ export interface LineaManoObra {
   unidad: string;
   cantidad: number;
   precioUnitario: number;
+  /** A qué trabajo del presupuesto se suma (clave de Trabajo). Vacío = calefacción. */
+  trabajo?: string;
+}
+
+/**
+ * Un renglón de "Precios de los trabajos" del presupuesto al cliente.
+ * Así cotiza la empresa: un precio global por trabajo, con alternativas y opcionales.
+ */
+export interface Trabajo {
+  /** calefaccion · calefaccion-tri · acs · acs-monobloc · acs-split · espuma · sectorizacion · o manual-xxx */
+  clave: string;
+  titulo: string;
+  tipo: "incluido" | "alternativa" | "opcional";
+  /** Costo de materiales y equipos (precio de proveedor). */
+  costo: number;
+  /** Mano de obra asignada a este trabajo. */
+  manoObra: number;
+  /** Precio sugerido: costo × (1 + margen) + mano de obra, redondeado. */
+  sugerido: number;
+  /** Precio que se pone en el presupuesto (editable). null = usar el sugerido. */
+  precio: number | null;
+  /** Para opcionales y alternativas: cómo se calculó. */
+  detalle: string;
+  incluir: boolean;
+}
+
+/** Un bloque de texto del presupuesto (descripción de cada sistema). */
+export interface SeccionTexto {
+  clave: string;
+  titulo: string;
+  texto: string;
+  /** Ficha técnica del equipo (renglones "Marca: …"), opcional. */
+  ficha: string[];
 }
 
 export type EstadoCotizacion = "borrador" | "analizada" | "cotizada" | "enviada";
@@ -236,6 +313,10 @@ export interface Cotizacion {
   firma?: string;
   /** Revisión final: puntos tildados a mano. */
   revision: Record<string, boolean>;
+  /** Precios de los trabajos (lo que ve el cliente). */
+  trabajos: Trabajo[];
+  /** Textos de cada sección del presupuesto. Se generan del diseño y se pueden editar. */
+  textos: SeccionTexto[];
 }
 
 // ---------- Ajustes ----------
@@ -254,6 +335,15 @@ export interface Empresa {
 
 export interface Ajustes {
   empresa: Empresa;
+  /** Ciudad para la fecha del presupuesto ("Montevideo, 4 de junio de 2026"). */
+  ciudad: string;
+  /** % que se suma al costo de materiales y equipos para el precio de cada trabajo. */
+  margen: number;
+  /** Redondear los precios de los trabajos a múltiplos de este valor. */
+  redondeo: number;
+  condicionesPago: string;
+  /** Renglones extra del encabezado (ej: "Empresa afiliada a…"). */
+  encabezado: string;
   moneda: string;
   iva: number;
   validezDias: number;

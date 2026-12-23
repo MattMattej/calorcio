@@ -6,7 +6,9 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "postinstall": "node scripts/copy-pdf-worker.mjs"
+    "postinstall": "node scripts/copy-pdf-worker.mjs",
+    "precios": "node scripts/scrape-precios.mjs",
+    "catalogo": "node scripts/armar-catalogo.mjs"
   },
   "dependencies": {
     "@react-pdf/renderer": "^4.9.2",

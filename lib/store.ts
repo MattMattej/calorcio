@@ -108,8 +108,10 @@ export const useStore = create<Store>()(
           materiales: [],
           manoObra: [],
           descuentoGlobal: 0,
-          aplicarIva: true,
+          aplicarIva: false,
           notas: "",
+          trabajos: [],
+          textos: [],
         };
         set({ cotizaciones: [c], contador, updatedAt: Date.now() });
         return id;
@@ -160,11 +162,34 @@ export const useStore = create<Store>()(
     }),
     {
       name: "calorcio-v1",
-      version: 2,
+      version: 3,
       // v2: procedimiento integral (losa o radiadores, generador, ACS). El catálogo, las reglas
       // y los parámetros de ejemplo se reemplazan; empresa, ajustes y la cotización se conservan.
       migrate: (viejo, version) => {
         const d = viejo as Datos;
+        if (version < 3) {
+          // v3: productos y precios reales de Climatización Integral y CIR, formato de presupuesto
+          // de la empresa (precios por trabajo, USD + IVA). Catálogo, reglas, parámetros y ajustes
+          // de ejemplo se reemplazan; la cotización se conserva y se recalcula.
+          const n = datosIniciales();
+          const viejoEjemplo = !d.ajustes?.empresa?.nombre || d.ajustes.empresa.nombre === "Calorcio";
+          return {
+            ...d,
+            distribuidores: n.distribuidores,
+            catalogo: n.catalogo,
+            reglas: n.reglas,
+            parametros: n.parametros,
+            ajustes: viejoEjemplo ? n.ajustes : { ...n.ajustes, ...d.ajustes, empresa: d.ajustes.empresa },
+            cotizaciones: (d.cotizaciones ?? []).map((c) => ({
+              ...normalizarCotizacion(c),
+              config: { ...CONFIG_DEFAULT, ...(c.config ?? {}), modeloRadiador: CONFIG_DEFAULT.modeloRadiador, generadorElegido: "" },
+              materiales: [],
+              trabajos: [],
+              textos: [],
+              aplicarIva: false,
+            })),
+          } as Datos;
+        }
         if (version < 2) {
           const n = datosIniciales();
           return {

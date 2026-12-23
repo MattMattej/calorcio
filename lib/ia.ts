@@ -32,8 +32,11 @@ export async function analizarPlano(
 
   for (let i = 0; i < faltan.length; i++) {
     const n = faltan[i];
+    const hoja = ses.hojas.find((h) => h.id === n);
+    const doc = hoja ? ses.docs[hoja.doc]?.doc : undefined;
+    if (!hoja || !doc) throw new Error("Volvé a cargar los PDF del plano para analizarlos.");
     onProgreso({ etapa: "preparando", actual: i + 1, total: faltan.length });
-    const [img, txt] = await Promise.all([imagenParaIA(ses.doc, n), textoDeHoja(ses.doc, n)]);
+    const [img, txt] = await Promise.all([imagenParaIA(doc, hoja.pagina), textoDeHoja(doc, hoja.pagina)]);
     textos[n] = txt;
     onProgreso({ etapa: "subiendo", actual: i + 1, total: faltan.length });
     const fd = new FormData();
@@ -51,7 +54,10 @@ export async function analizarPlano(
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
-      paginas: ses.seleccion.map((n) => ({ fileId: fileIds[n], pagina: n, texto: textos[n] ?? "" })),
+      paginas: ses.seleccion.map((n) => {
+        const h = ses.hojas.find((x) => x.id === n);
+        return { fileId: fileIds[n], pagina: n, archivo: h ? `${h.archivo}${ses.docs[h.doc]?.paginas > 1 ? `, página ${h.pagina}` : ""}` : "", texto: textos[n] ?? "" };
+      }),
       instrucciones: opts.instrucciones,
       directrices: ajustes.directricesIA,
       parametros,

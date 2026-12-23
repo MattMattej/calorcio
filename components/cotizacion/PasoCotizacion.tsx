@@ -1,16 +1,28 @@
 "use client";
 
-import { AlertTriangle, Calculator, HardHat, Package, Plus, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
+import { AlertTriangle, Calculator, HardHat, Package, Plus, Receipt, RotateCcw, Search, Sparkles, Trash2 } from "lucide-react";
 import { Guia, GUIAS } from "@/components/Guia";
 import { useEffect, useMemo, useState } from "react";
-import { Badge, Button, Card, CardHeader, confirmar, Input, Modal, NumberInput, Textarea, toast, Toggle } from "@/components/ui";
-import { ambientesActivos, calcularDiseno, calcularTotales, firmaDiseno, generarMateriales, GRUPO_LABEL, GRUPOS, lineaTotal, precioEfectivo } from "@/lib/calc";
+import { Badge, Button, Card, CardHeader, confirmar, Input, Modal, NumberInput, Select, Textarea, toast, Toggle } from "@/components/ui";
+import {
+  ambientesActivos,
+  calcularDiseno,
+  calcularTotales,
+  firmaDiseno,
+  generarMateriales,
+  generarTrabajos,
+  GRUPO_LABEL,
+  GRUPOS,
+  lineaTotal,
+  precioEfectivo,
+  precioTrabajo,
+} from "@/lib/calc";
 import { useStore } from "@/lib/store";
-import type { CatalogItem, Cotizacion, LineaManoObra, LineaMaterial } from "@/lib/types";
+import type { CatalogItem, Cotizacion, LineaManoObra, LineaMaterial, Trabajo } from "@/lib/types";
 import { cx, money, num, uid } from "@/lib/util";
 
 export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Partial<Cotizacion>) => void }) {
-  const { catalogo, reglas, parametros, ajustes } = useStore();
+  const { catalogo, reglas, parametros, ajustes, set } = useStore();
   const [agregar, setAgregar] = useState(false);
   const mon = ajustes.moneda;
 
@@ -26,6 +38,16 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
   const desactualizado = c.materiales.length > 0 && !!c.firma && c.firma !== firma;
 
   const t = useMemo(() => calcularTotales(c, ajustes.iva), [c, ajustes.iva]);
+
+  // Precios de los trabajos: se recalculan solos cuando cambian materiales, mano de obra, diseño o margen.
+  const trabajos = useMemo(() => generarTrabajos(c, reglas, catalogo, parametros, ajustes), [c, reglas, catalogo, parametros, ajustes]);
+  useEffect(() => {
+    if (c.materiales.length && JSON.stringify(trabajos) !== JSON.stringify(c.trabajos)) update({ trabajos });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [trabajos]);
+  const setTrabajo = (clave: string, patch: Partial<Trabajo>) =>
+    update({ trabajos: trabajos.map((x) => (x.clave === clave ? { ...x, ...patch } : x)) });
+  const opcionesTrabajo = trabajos.filter((x) => !x.clave.startsWith("manual-"));
   const m2 = ambientesActivos(c.analisis?.ambientes ?? []).reduce((s, a) => s + a.area, 0);
 
   const recalcular = () => {
@@ -68,6 +90,7 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
           unidad: s?.unidad ?? "gl",
           cantidad: s?.unidad === "m²" ? Math.round(m2 * 10) / 10 || 1 : 1,
           precioUnitario: s?.precioUnitario ?? 0,
+          trabajo: /agua caliente/i.test(s?.descripcion ?? "") ? (trabajos.find((x) => x.clave.startsWith("acs"))?.clave ?? "calefaccion") : /espuma/i.test(s?.descripcion ?? "") ? "espuma" : "calefaccion",
         },
       ],
     });
@@ -84,8 +107,8 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
         <Card>
           <CardHeader
             icon={<Package className="size-[18px]" />}
-            title="Materiales"
-            subtitle="Salen del diseño, las reglas y los precios del catálogo. Podés tocar cantidades, precios y descuentos solo para esta obra."
+            title="Materiales y equipos (costo)"
+            subtitle="Lo que cuesta la obra a precio de proveedor. Sale del diseño, las reglas y el catálogo. Podés tocar cantidades y precios solo para esta obra."
           />
           {desactualizado && (
             <div className="mx-5 mt-4 flex flex-col gap-2 rounded-2xl bg-warn-soft p-3.5 text-sm sm:mx-6 sm:flex-row sm:items-center">
@@ -138,7 +161,7 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
           <CardHeader
             icon={<HardHat className="size-[18px]" />}
             title="Mano de obra y servicios (§8.5)"
-            subtitle="Cargá los valores a mano. Los ítems sugeridos se configuran en Ajustes."
+            subtitle="Cargá los valores a mano y elegí a qué trabajo del presupuesto se suma cada uno. Los ítems sugeridos se configuran en Ajustes."
             action={
               <Button size="sm" variant="soft" icon={<Plus className="size-4" />} onClick={() => agregarMo()}>
                 <span className="hidden sm:inline">Agregar</span>
@@ -161,8 +184,15 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
           <div className="space-y-2 p-3 sm:p-4">
             {c.manoObra.length === 0 && <p className="py-6 text-center text-sm text-muted">Sin ítems de mano de obra todavía.</p>}
             {c.manoObra.map((l) => (
-              <div key={l.id} className="grid grid-cols-2 gap-2 rounded-2xl border border-line p-3 sm:grid-cols-[1fr_90px_70px_140px_110px_auto] sm:items-center sm:border-0 sm:p-1">
+              <div key={l.id} className="grid grid-cols-2 gap-2 rounded-2xl border border-line p-3 sm:grid-cols-[1fr_150px_80px_60px_120px_100px_auto] sm:items-center sm:border-0 sm:p-1">
                 <Input value={l.descripcion} onChange={(e) => setMo(l.id, { descripcion: e.target.value })} className="col-span-2 h-10 sm:col-span-1" placeholder="Descripción" />
+                <Select value={l.trabajo || "calefaccion"} onChange={(e) => setMo(l.id, { trabajo: e.target.value })} className="col-span-2 h-10 text-[13px] sm:col-span-1" aria-label="Trabajo">
+                  {(opcionesTrabajo.length ? opcionesTrabajo : [{ clave: "calefaccion", titulo: "Sistema de calefacción" }]).map((x) => (
+                    <option key={x.clave} value={x.clave}>
+                      {x.titulo}
+                    </option>
+                  ))}
+                </Select>
                 <NumberInput value={l.cantidad} min={0} onChange={(n) => setMo(l.id, { cantidad: n })} className="[&_input]:h-10" />
                 <Input value={l.unidad} onChange={(e) => setMo(l.id, { unidad: e.target.value })} className="h-10 text-center" placeholder="u" />
                 <NumberInput value={l.precioUnitario} min={0} prefix="$" onChange={(n) => setMo(l.id, { precioUnitario: n })} className="[&_input]:h-10" />
@@ -185,34 +215,86 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
         </Card>
       </div>
 
-      {/* Totales */}
-      <div className="lg:sticky lg:top-8">
+      {/* Precios de los trabajos */}
+      <div className="space-y-5 lg:sticky lg:top-8">
         <Card className="overflow-hidden">
           <div className="ember-gradient px-5 py-5 text-white sm:px-6">
-            <div className="text-[13px] font-medium text-white/80">Total de la cotización</div>
-            <div className="num mt-1 font-display text-[34px] leading-none font-bold tracking-tight">{money(t.total, mon)}</div>
+            <div className="flex items-center gap-2 text-[13px] font-medium text-white/80">
+              <Receipt className="size-4" /> Precios de los trabajos
+            </div>
+            <div className="num mt-1 font-display text-[34px] leading-none font-bold tracking-tight">{money(totalBase(trabajos), mon)}</div>
             <div className="mt-2 text-xs text-white/80">
-              {c.aplicarIva ? `IVA ${ajustes.iva}% incluido` : "Sin IVA"}
-              {m2 > 0 && ` · ${money(t.total / m2, mon)}/m²`}
+              {c.aplicarIva ? `IVA ${ajustes.iva}% incluido` : "+ IVA"} · trabajos incluidos{m2 > 0 && ` · ${money(totalBase(trabajos) / m2, mon)}/m²`}
             </div>
           </div>
-          <div className="space-y-2.5 px-5 py-5 text-sm sm:px-6">
+          <div className="divide-y divide-line/70">
+            {trabajos.length === 0 && <p className="px-5 py-6 text-center text-sm text-muted">Se arman cuando hay materiales.</p>}
+            {trabajos.map((x) => (
+              <div key={x.clave} className={cx("space-y-2 px-5 py-4 sm:px-6", !x.incluir && "opacity-50")}>
+                <div className="flex items-start justify-between gap-2">
+                  <div className="min-w-0">
+                    <div className="text-[14px] leading-snug font-semibold">{x.titulo}</div>
+                    <div className="mt-0.5 flex flex-wrap items-center gap-1.5">
+                      {x.tipo !== "incluido" && <Badge tone={x.tipo === "opcional" ? "neutral" : "ember"}>{x.tipo === "opcional" ? "Opcional" : "Alternativa"}</Badge>}
+                    </div>
+                  </div>
+                  <Toggle checked={x.incluir} onChange={(v) => setTrabajo(x.clave, { incluir: v })} />
+                </div>
+                <div className="text-xs leading-snug text-muted">
+                  Costo {money(x.costo, mon)}
+                  {x.manoObra > 0 && ` + mano de obra ${money(x.manoObra, mon)}`} → sugerido <b className="text-ink-soft">{money(x.sugerido, mon)}</b>
+                  {x.detalle && <span className="block">{x.detalle}</span>}
+                </div>
+                <div className="flex items-center gap-2">
+                  <NumberInput
+                    value={precioTrabajo(x)}
+                    min={0}
+                    prefix={mon === "USD" ? "US$" : "$"}
+                    onChange={(n) => setTrabajo(x.clave, { precio: n === x.sugerido ? null : n })}
+                    className="flex-1 [&_input]:h-10 [&_input]:font-semibold"
+                  />
+                  {x.precio != null && (
+                    <button
+                      onClick={() => setTrabajo(x.clave, { precio: null })}
+                      title={`Volver al sugerido (${money(x.sugerido, mon)})`}
+                      className="rounded-lg p-2 text-muted hover:bg-sand hover:text-ink"
+                    >
+                      <RotateCcw className="size-4" />
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+          <div className="space-y-2.5 border-t border-line bg-cream/50 px-5 py-4 text-sm sm:px-6">
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-ink-soft">Margen sobre materiales</span>
+              <NumberInput value={ajustes.margen} min={0} onChange={(n) => set({ ajustes: { ...ajustes, margen: n } })} suffix="%" className="w-24 [&_input]:h-9" />
+            </div>
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-ink-soft">Redondear a</span>
+              <NumberInput value={ajustes.redondeo} min={1} onChange={(n) => set({ ajustes: { ...ajustes, redondeo: n } })} prefix="$" className="w-24 [&_input]:h-9" />
+            </div>
+            <div className="flex items-center justify-between">
+              <Toggle checked={c.aplicarIva} onChange={(v) => update({ aplicarIva: v })} label={`Precios con IVA ${ajustes.iva}% incluido`} />
+            </div>
+            <p className="text-xs text-muted">El margen y el redondeo valen para todas las obras (también se cambian en Ajustes).</p>
+          </div>
+        </Card>
+
+        <Card className="p-5 text-sm sm:p-6">
+          <div className="mb-2 text-[13px] font-semibold text-ink">Costo interno</div>
+          <div className="space-y-1.5">
             {GRUPOS.filter((g) => t.porGrupo[g] > 0).map((g) => (
               <Row key={g} k={GRUPO_LABEL[g]} v={money(t.porGrupo[g], mon)} />
             ))}
             <Row k="Mano de obra y servicios" v={money(t.manoObra, mon)} />
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <span className="text-ink-soft">Descuento general</span>
-              <NumberInput value={c.descuentoGlobal} min={0} onChange={(n) => update({ descuentoGlobal: Math.min(100, n) })} suffix="%" className="w-24 [&_input]:h-9" />
+            <div className="border-t border-line pt-1.5">
+              <Row k="Costo total" v={money(t.subtotal, mon)} bold />
             </div>
-            {t.descuento > 0 && <Row k="Descuento" v={`− ${money(t.descuento, mon)}`} tone="ok" />}
-            <div className="border-t border-line pt-2.5">
-              <Row k="Neto" v={money(t.neto, mon)} bold />
-            </div>
-            <div className="flex items-center justify-between">
-              <Toggle checked={c.aplicarIva} onChange={(v) => update({ aplicarIva: v })} label={`IVA ${ajustes.iva}%`} />
-              <span className="num text-ink-soft">{money(t.iva, mon)}</span>
-            </div>
+            {totalBase(trabajos) > 0 && (
+              <Row k="Diferencia con los trabajos incluidos" v={money(totalBase(trabajos) - costoIncluidos(trabajos), mon)} tone="ok" />
+            )}
           </div>
         </Card>
       </div>
@@ -221,6 +303,9 @@ export function PasoCotizacion({ c, update }: { c: Cotizacion; update: (p: Parti
     </div>
   );
 }
+
+const totalBase = (ts: Trabajo[]) => ts.filter((x) => x.incluir && x.tipo === "incluido").reduce((s, x) => s + precioTrabajo(x), 0);
+const costoIncluidos = (ts: Trabajo[]) => ts.filter((x) => x.incluir && x.tipo === "incluido").reduce((s, x) => s + x.costo + x.manoObra, 0);
 
 function Row({ k, v, bold, tone }: { k: string; v: string; bold?: boolean; tone?: "ok" }) {
   return (

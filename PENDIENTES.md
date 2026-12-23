@@ -11,29 +11,29 @@ El **procedimiento de dimensionamiento ya está cargado**: es el manual de la ap
 - [ ] **Acumuladores de ACS**: capacidades y qué criterio usa (¿50 L por persona está bien?).
 - [ ] **Qué trae incluido cada equipo** (vaso de expansión, bomba, válvula de seguridad), para no duplicar materiales.
 - [ ] **Separación de caños**: cuándo usa 15 cm y cuándo 20 cm.
-- [ ] **2 o 3 planos reales ya cotizados, con la cotización final.** Es lo más importante: sirven para comprobar que la app da lo mismo que él.
+- [x] **2 planos reales ya cotizados, con la cotización final** (dos obras de ejemplo). Con ellos se calibró: 75 W/m² en losa, Versati 16, dos colectores.
+- [ ] **Termostatos "por planta"**: en el presupuesto de una planta con 2 colectores puso 2 termostatos. ¿Es uno por colector?
 
 ### Planos
 - [ ] **Cómo vienen marcadas las zonas a cotizar**: color, sombreado, capa, leyenda.
 - [ ] **Tipo de PDF habitual**: exportado de CAD (con texto seleccionable) o escaneado.
 
 ### Catálogo y precios
-- [ ] **Lista completa de materiales que cotiza**: código, unidad de compra y presentación (ej: rollo de 200 m).
-- [ ] **Los 2 distribuidores**: nombre, web, si los precios se ven sin usuario, si tienen lista en Excel o PDF.
-- [ ] **Lista de precios actual de cada distribuidor**, idealmente en Excel.
-- [ ] **Cómo maneja los descuentos**: por volumen, por distribuidor, por obra.
+- [x] **Los 2 distribuidores**: Climatización Integral y CIR. Sus precios se leen de las webs (botón Actualizar precios).
+- [ ] **Revisar el catálogo armado** (`lib/catalogo-base.ts`): ¿son esos los productos que usa? (Gree Versati, Fondital Master, colectores Rifeng, PE-RT, etc.)
+- [ ] **¿Los precios de las webs incluyen IVA?** ¿Tiene descuento de instalador sobre esos precios?
+- [ ] **Precio de la malla electrosoldada**: no está en ninguna de las dos webs.
 
 ### Presupuesto y reporte
-- [ ] **Cómo cotiza la mano de obra y los servicios** (§8.5): por m², por día o global.
-- [ ] **Condiciones comerciales**: moneda (ARS/USD), IVA incluido o discriminado, validez, forma de pago, qué no incluye.
-- [ ] **Un ejemplo del presupuesto en PDF que manda hoy**, para copiar el formato.
-- [ ] **Logo y datos de la empresa**: razón social, CUIT, condición frente al IVA, contacto.
+- [ ] **Mano de obra y margen** (lo más importante que falta). Con los materiales a precio de web, sus presupuestos reales salen a unas **2,1–2,3 veces el costo de materiales** (obra 1: costo ≈ USD 6.700 → cobró 15.000; obra 2: ≈ 14.500 → 30.000). Hay que saber cuánto de eso es mano de obra y cuánto margen. Hoy la app usa margen 40% y mano de obra 0.
+- [x] **Condiciones comerciales y formato del PDF**: copiados de sus presupuestos (USD + IVA, 30 días, seña 60%, notas).
+- [ ] **Logo y RUT de la empresa.**
 - [ ] **El texto del mail que suele mandar.**
 
 ## Técnicos (nuestros)
 - [ ] Elegir y cargar `APP_PASSWORD` en Vercel: hoy la app es pública.
 - [ ] Rotar la API key de OpenAI. Se compartió en un chat; conviene crear una nueva solo para este proyecto.
 - [ ] (Opcional) Conectar Upstash Redis para sincronizar el celular y la compu.
-- [ ] Programar los adaptadores de precios de cada distribuidor en `app/api/prices/sync/route.ts`.
-- [ ] Calibrar el prompt (`lib/prompt.ts`) con los planos reales de ejemplo.
-- [ ] Ajustar el formato del PDF (`components/report/QuoteDocument.tsx`) a su modelo.
+- [x] Lectores de precios de los dos distribuidores (`lib/distribuidores.ts`).
+- [x] Formato del PDF como sus presupuestos.
+- [ ] Probar el botón "Actualizar precios" en Vercel (lee ~3.000 productos; si el plan corta a los 60 s, pasar a una tarea programada).
